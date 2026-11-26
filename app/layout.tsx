@@ -1,6 +1,10 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import Script from 'next/script';
 import { AuthProvider } from './components/AuthProvider';
+import DateInputFormat from './components/DateInputFormat';
+
+const GA_MEASUREMENT_ID = 'G-F3TKSB0GV5';
 
 export const metadata: Metadata = {
   title: 'Zaytoonz NGO',
@@ -14,6 +18,20 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        <Script
+          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+          strategy="afterInteractive"
+        />
+        <Script id="google-analytics" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', '${GA_MEASUREMENT_ID}');
+          `}
+        </Script>
+      </head>
       <body className="bg-gray-50 min-h-screen relative">
         {/* Background pattern with color palette */}
         <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
@@ -38,6 +56,7 @@ export default function RootLayout({
         
         <div className="relative z-10">
           <AuthProvider>
+            <DateInputFormat />
             {children}
           </AuthProvider>
         </div>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 import { 
   BriefcaseIcon, 
   BanknotesIcon, 
@@ -225,7 +226,15 @@ Best regards,
             </Link>
             <button
               type="button"
-              onClick={() => router.push(`/seeker/opportunities/${opportunity.id}`)}
+              onClick={() =>
+                router.push(
+                  buildOpportunityPath({
+                    id: opportunity.id,
+                    title: opportunity.title,
+                    organization: opportunity.organization,
+                  })
+                )
+              }
               className="w-full text-sm text-olive-600 hover:text-olive-800 font-medium pt-2"
             >
               Back to opportunity

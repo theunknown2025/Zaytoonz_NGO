@@ -20,24 +20,49 @@ import {
   PauseIcon,
   TrashIcon,
   DocumentArrowDownIcon,
+  PencilSquareIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Bars3Icon,
+  Squares2X2Icon,
 } from "@heroicons/react/24/outline";
 import { type NGOProfile, type NGOProfileWithDetails } from "./supabaseService";
 import toast from "react-hot-toast";
 import * as XLSX from 'xlsx';
 import AddNGOModal from "./AddNGOModal";
+import EditNGOModal from "./EditNGOModal";
+
+const PAGE_SIZE_OPTIONS = [5, 15, 50];
+
+function buildPageList(current: number, total: number): Array<number | "gap"> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1);
+  }
+
+  const pages: Array<number | "gap"> = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push("gap");
+  for (let page = start; page <= end; page += 1) pages.push(page);
+  if (end < total - 1) pages.push("gap");
+  pages.push(total);
+  return pages;
+}
 
 interface DisplayNGOsProps {
   ngos: NGOProfile[];
   loading: boolean;
   stats: any;
   currentPage: number;
+  pageSize: number;
   totalCount: number;
   searchTerm: string;
   statusFilter: string;
   approvingNGO: string | null;
   deletingNGO: string | null;
   setStatusFilter: (filter: string) => void;
-  fetchPaginatedNGOs: (page: number) => void;
+  changePageSize: (size: number) => void;
+  fetchPaginatedNGOs: (page: number, limit?: number) => void;
   searchNGOs: (term: string, page: number) => void;
   handleApproval: (ngoId: string, action: 'approve' | 'reject', notes?: string) => void;
   handleDeleteNGO: (ngoId: string) => void;
@@ -49,12 +74,14 @@ export default function DisplayNGOs({
   loading,
   stats,
   currentPage,
+  pageSize,
   totalCount,
   searchTerm,
   statusFilter,
   approvingNGO,
   deletingNGO,
   setStatusFilter,
+  changePageSize,
   fetchPaginatedNGOs,
   searchNGOs,
   handleApproval,
@@ -65,6 +92,8 @@ export default function DisplayNGOs({
   const [selectedNGO, setSelectedNGO] = useState<NGOProfileWithDetails | null>(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingNGO, setEditingNGO] = useState<NGOProfile | null>(null);
+  const [viewMode, setViewMode] = useState<"rows" | "cards">("rows");
   
   // Selection state
   const [selectedNGOs, setSelectedNGOs] = useState<Set<string>>(new Set());
@@ -294,6 +323,28 @@ export default function DisplayNGOs({
     fetchPaginatedNGOs(1);
   };
 
+  const refreshNGOList = () => {
+    if (searchTerm.trim()) {
+      searchNGOs(searchTerm, currentPage);
+    } else {
+      fetchPaginatedNGOs(currentPage);
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize) || 1);
+  const pageList = buildPageList(Math.min(currentPage, totalPages), totalPages);
+  const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(currentPage * pageSize, totalCount);
+
+  const goToPage = (page: number) => {
+    const nextPage = Math.min(Math.max(1, page), totalPages);
+    if (searchTerm.trim()) {
+      searchNGOs(searchTerm, nextPage);
+    } else {
+      fetchPaginatedNGOs(nextPage);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
@@ -420,10 +471,52 @@ export default function DisplayNGOs({
 
         {/* NGOs List */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-          <div className="px-6 py-4 border-b border-gray-200">
+          <div className="px-6 py-4 border-b border-gray-200 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">
-              Registered NGOs ({ngos.length})
+              Registered NGOs ({totalCount})
             </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("rows")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium ${
+                    viewMode === "rows"
+                      ? "bg-[#556B2F] text-white"
+                      : "bg-white text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <Bars3Icon className="h-4 w-4" />
+                  Rows
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("cards")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-l border-gray-300 ${
+                    viewMode === "cards"
+                      ? "bg-[#556B2F] text-white"
+                      : "bg-white text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <Squares2X2Icon className="h-4 w-4" />
+                  Cards
+                </button>
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                NGOs per page
+                <select
+                  value={pageSize}
+                  onChange={(event) => changePageSize(Number(event.target.value))}
+                  className="rounded-lg border border-gray-300 px-2 py-2 text-sm focus:border-[#556B2F] focus:ring-[#556B2F]"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
           {loading ? (
@@ -437,6 +530,106 @@ export default function DisplayNGOs({
               <p className="text-gray-500">
                 {searchTerm || statusFilter !== "all" ? 'No NGOs found matching your criteria.' : 'No NGOs registered yet.'}
               </p>
+            </div>
+          ) : viewMode === "cards" ? (
+            <div className="grid grid-cols-1 gap-4 p-6 md:grid-cols-2 xl:grid-cols-3">
+              {ngos.map((ngo) => (
+                <article
+                  key={ngo.id}
+                  onClick={(event) => handleRowClick(ngo.id, event)}
+                  className={`rounded-xl border p-4 cursor-pointer transition-colors ${
+                    selectedNGOs.has(ngo.id) ? "border-[#556B2F] bg-[#556B2F]/5" : "border-gray-200 bg-white hover:bg-gray-50"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedNGOs.has(ngo.id)}
+                      onChange={() => handleSelectNGO(ngo.id)}
+                      onClick={(event) => event.stopPropagation()}
+                      className="mt-1 h-4 w-4 rounded border-gray-300 text-[#556B2F] focus:ring-[#556B2F]"
+                    />
+                    {ngo.profile_image_url ? (
+                      <img src={ngo.profile_image_url} alt={ngo.name} className="h-12 w-12 rounded-full object-cover" />
+                    ) : (
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#556B2F] text-white font-semibold">
+                        {ngo.name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-sm font-semibold text-gray-900">{ngo.name}</h3>
+                      <p className="truncate text-sm text-gray-500">{ngo.email}</p>
+                      <p className="text-xs text-gray-400">Founded in {ngo.year_created || "—"}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 text-sm text-gray-700">
+                    <p className="font-medium">{ngo.legal_rep_name || "No legal representative"}</p>
+                    <p className="text-gray-500">{ngo.legal_rep_function}</p>
+                    <p className="text-xs text-gray-400">{ngo.legal_rep_email}</p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <span className={getStatusBadge(ngo.approval_status)}>{ngo.approval_status}</span>
+                    <span className="text-sm text-gray-600">
+                      <span className="font-semibold text-blue-600">{ngo.opportunities_count || 0}</span> opportunities
+                    </span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-1" onClick={(event) => event.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setEditingNGO(ngo)}
+                      className="rounded-lg p-2 text-[#556B2F] hover:bg-[#556B2F]/10"
+                      title="Edit NGO information"
+                    >
+                      <PencilSquareIcon className="h-5 w-5" />
+                    </button>
+                    {(ngo.approval_status === "approved" || ngo.approval_status === "rejected") && (
+                      <button
+                        type="button"
+                        onClick={() => handleViewOrganization(ngo)}
+                        className="rounded-lg p-2 text-blue-600 hover:bg-blue-50"
+                        title="View NGO Details"
+                      >
+                        <EyeIcon className="h-5 w-5" />
+                      </button>
+                    )}
+                    {ngo.approval_status === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleApproval(ngo.id, "approve")}
+                          disabled={approvingNGO === ngo.id}
+                          className="rounded-md border border-green-300 bg-green-50 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-100 disabled:opacity-50"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const notes = prompt("Enter rejection reason (optional):");
+                            if (notes !== null) handleApproval(ngo.id, "reject", notes);
+                          }}
+                          disabled={approvingNGO === ngo.id}
+                          className="rounded-md border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={deletingNGO === ngo.id || !!approvingNGO}
+                      onClick={() => {
+                        if (!confirm(`Delete "${ngo.name}" permanently? This cannot be undone.`)) return;
+                        handleDeleteNGO(ngo.id);
+                      }}
+                      className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                      title="Delete NGO Account"
+                    >
+                      <TrashIcon className="h-5 w-5" />
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -465,9 +658,6 @@ export default function DisplayNGOs({
                     </th>
                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Opportunities
-                    </th>
-                    <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Applications
                     </th>
                     <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Actions
@@ -568,10 +758,17 @@ export default function DisplayNGOs({
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span className="text-2xl font-bold text-green-600">{ngo.applications_count || 0}</span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
                         <div className="flex flex-col space-y-2">
+                          <div className="flex justify-center">
+                            <button
+                              type="button"
+                              onClick={() => setEditingNGO(ngo)}
+                              className="p-2 text-[#556B2F] hover:text-[#4A5D28] hover:bg-[#556B2F]/10 rounded-lg transition-colors duration-200"
+                              title="Edit NGO information"
+                            >
+                              <PencilSquareIcon className="h-5 w-5" />
+                            </button>
+                          </div>
                           {/* Approval buttons - only for pending NGOs */}
                           {ngo.approval_status === 'pending' && (
                             <div className="flex space-x-1">
@@ -682,26 +879,49 @@ export default function DisplayNGOs({
           )}
         </div>
 
-        {/* Pagination */}
-        {totalCount > 10 && (
-          <div className="mt-6 flex items-center justify-between">
-            <div className="text-sm text-gray-700">
-              Showing {((currentPage - 1) * 10) + 1} to {Math.min(currentPage * 10, totalCount)} of {totalCount} results
-            </div>
-            <div className="flex space-x-2">
+        {totalCount > 0 && (
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-gray-700">
+              Showing {rangeStart} to {rangeEnd} of {totalCount} NGOs
+            </p>
+            <div className="flex flex-wrap items-center gap-1">
               <button
-                onClick={() => fetchPaginatedNGOs(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                type="button"
+                onClick={() => goToPage(currentPage - 1)}
+                disabled={currentPage <= 1}
+                className="inline-flex items-center rounded-md border border-gray-300 bg-white px-2 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Previous page"
               >
-                Previous
+                <ChevronLeftIcon className="h-4 w-4" />
               </button>
+              {pageList.map((page, index) =>
+                page === "gap" ? (
+                  <span key={`gap-${index}`} className="px-2 text-sm text-gray-400">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => goToPage(page)}
+                    className={`min-w-9 rounded-md border px-3 py-2 text-sm font-medium ${
+                      page === currentPage
+                        ? "border-[#556B2F] bg-[#556B2F] text-white"
+                        : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              )}
               <button
-                onClick={() => fetchPaginatedNGOs(currentPage + 1)}
-                disabled={currentPage * 10 >= totalCount}
-                className="px-3 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                type="button"
+                onClick={() => goToPage(currentPage + 1)}
+                disabled={currentPage >= totalPages}
+                className="inline-flex items-center rounded-md border border-gray-300 bg-white px-2 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Next page"
               >
-                Next
+                <ChevronRightIcon className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -795,6 +1015,12 @@ export default function DisplayNGOs({
           onSuccess={handleNGOAdded}
         />
 
+        <EditNGOModal
+          ngo={editingNGO}
+          onClose={() => setEditingNGO(null)}
+          onSaved={refreshNGOList}
+        />
+
         {/* NGO View Modal */}
         {isViewModalOpen && selectedNGO && (
           <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
@@ -824,6 +1050,12 @@ export default function DisplayNGOs({
                     <div>
                       <label className="block text-sm font-medium text-gray-700">Year Created</label>
                       <p className="mt-1 text-sm text-gray-900">{selectedNGO.year_created}</p>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-sm font-medium text-gray-700">Mission Statement</label>
+                      <p className="mt-1 text-sm text-gray-900 whitespace-pre-wrap">
+                        {selectedNGO.mission_statement || 'Not provided'}
+                      </p>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700">Email</label>

@@ -153,6 +153,7 @@ export async function GET(request: NextRequest) {
         )
       `)
       .eq('seeker_user_id', seekerUserId)
+      .neq('status', 'withdrawn')
       .order('updated_at', { ascending: false });
 
     if (error) {

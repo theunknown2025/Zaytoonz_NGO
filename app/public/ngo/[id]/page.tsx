@@ -16,6 +16,7 @@ import {
   ArrowRightIcon
 } from "@heroicons/react/24/outline";
 import { Briefcase, GraduationCap, DollarSign, ArrowRight } from 'lucide-react';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 
 interface NGOProfile {
   id: string;
@@ -323,7 +324,11 @@ export default function PublicNGOProfilePage() {
                 {opportunities.map((opp) => (
                   <Link
                     key={opp.id}
-                    href={`/seeker/opportunities/${opp.id}`}
+                    href={buildOpportunityPath({
+                      id: opp.id,
+                      title: opp.title,
+                      organization: profile.name,
+                    })}
                     className="block p-4 border border-gray-200 rounded-lg hover:border-[#6B8E23] hover:shadow-md transition-all group"
                   >
                     <div className="flex items-center justify-between">

@@ -169,6 +169,7 @@ export async function GET(request: NextRequest) {
       `)
       .in('opportunity_id', opportunityIds)
       .neq('status', 'draft')
+      .neq('status', 'withdrawn')
       .order('submitted_at', { ascending: false });
 
 

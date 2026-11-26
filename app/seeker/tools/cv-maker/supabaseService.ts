@@ -427,6 +427,190 @@ export async function deleteCV(cvId: string) {
   }
 }
 
+const UPLOADED_CV_BUCKET = 'seeker-uploaded-cvs';
+
+export interface UploadedCV {
+  id: string;
+  user_id: string;
+  name: string;
+  file_name: string;
+  storage_path: string;
+  mime_type: string | null;
+  file_size: number | null;
+  created_at: string;
+}
+
+// Store an original CV file without reading or analyzing it.
+export async function uploadKeptCV(file: File) {
+  try {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      throw new Error('User not authenticated');
+    }
+
+    const client = getSupabaseClient();
+    const safeUser = userId.replace(/[^\w-]+/g, '_');
+    const safeName = file.name.replace(/[^\w.\-]+/g, '_');
+    const storagePath = `${safeUser}/${crypto.randomUUID()}-${safeName}`;
+    const extension = file.name.toLowerCase().split('.').pop();
+    const contentType =
+      extension === 'pdf'
+        ? 'application/pdf'
+        : extension === 'docx'
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : extension === 'txt'
+            ? 'text/plain'
+            : file.type || 'application/octet-stream';
+
+    const { error: uploadError } = await client.storage
+      .from(UPLOADED_CV_BUCKET)
+      .upload(storagePath, file, {
+        contentType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    const displayName = file.name.replace(/\.[^.]+$/, '') || file.name;
+    const { data, error } = await client
+      .from('uploaded_cvs')
+      .insert({
+        user_id: userId,
+        name: displayName,
+        file_name: file.name,
+        storage_path: storagePath,
+        mime_type: file.type || null,
+        file_size: file.size,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      await client.storage.from(UPLOADED_CV_BUCKET).remove([storagePath]);
+      throw error;
+    }
+
+    return { data: data as UploadedCV, error: null };
+  } catch (error) {
+    console.error('Error uploading kept CV:', error);
+    return { data: null, error };
+  }
+}
+
+export async function getUploadedCVs() {
+  try {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      throw new Error('User not authenticated');
+    }
+
+    const client = getSupabaseClient();
+    const result = await client
+      .from('uploaded_cvs')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (result.error) {
+      throw result.error;
+    }
+
+    return { data: (result.data || []) as UploadedCV[], error: null };
+  } catch (error) {
+    console.error('Error fetching uploaded CVs:', error);
+    return { data: null, error };
+  }
+}
+
+export async function downloadUploadedCV(cv: UploadedCV) {
+  const client = getSupabaseClient();
+  const { data, error } = await client.storage
+    .from(UPLOADED_CV_BUCKET)
+    .download(cv.storage_path);
+
+  if (error || !data) {
+    throw error || new Error('Failed to download CV');
+  }
+
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = cv.file_name || `${cv.name}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function deleteUploadedCV(cvId: string) {
+  try {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      throw new Error('User not authenticated');
+    }
+
+    const client = getSupabaseClient();
+    const existing = await client
+      .from('uploaded_cvs')
+      .select('storage_path')
+      .eq('id', cvId)
+      .eq('user_id', userId)
+      .single();
+
+    if (existing.error) {
+      throw existing.error;
+    }
+
+    const result = await client
+      .from('uploaded_cvs')
+      .delete()
+      .eq('id', cvId)
+      .eq('user_id', userId);
+
+    if (result.error) {
+      throw result.error;
+    }
+
+    if (existing.data?.storage_path) {
+      await client.storage.from(UPLOADED_CV_BUCKET).remove([existing.data.storage_path]);
+    }
+
+    return { data: true, error: null };
+  } catch (error) {
+    console.error('Error deleting uploaded CV:', error);
+    return { data: null, error };
+  }
+}
+
+export async function updateUploadedCVName(cvId: string, newName: string) {
+  try {
+    const userId = await getCurrentUserId();
+    if (!userId) {
+      throw new Error('User not authenticated');
+    }
+
+    const client = getSupabaseClient();
+    const result = await client
+      .from('uploaded_cvs')
+      .update({ name: newName })
+      .eq('id', cvId)
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (result.error) {
+      throw result.error;
+    }
+
+    return { data: result.data as UploadedCV, error: null };
+  } catch (error) {
+    console.error('Error renaming uploaded CV:', error);
+    return { data: null, error };
+  }
+}
+
 // Update CV name
 export async function updateCVName(cvId: string, newName: string) {
   try {

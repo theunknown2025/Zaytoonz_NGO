@@ -38,6 +38,7 @@ export async function GET() {
           full_name
         )
       `)
+      .neq('status', 'withdrawn')
       .order('submitted_at', { ascending: false })
       .limit(5);
 

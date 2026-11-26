@@ -16,6 +16,7 @@ import {
   RectangleGroupIcon,
   UserGroupIcon,
   PresentationChartBarIcon,
+  ChartBarIcon,
   StarIcon,
   HomeIcon,
   MagnifyingGlassCircleIcon,
@@ -26,6 +27,15 @@ import {
   KeyIcon,
 } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
+import { AccessKey, SidebarPermissions } from "@/app/lib/adminAccess";
+
+interface SidebarAccess {
+  ready: boolean;
+  enforce: boolean;
+  suspended: boolean;
+  fullAccess: boolean;
+  permissions: SidebarPermissions;
+}
 
 interface SidebarProps {
   user: {
@@ -36,9 +46,18 @@ interface SidebarProps {
     createdAt: Date;
     updatedAt: Date;
   };
+  access?: SidebarAccess;
 }
 
-export function Sidebar({ user }: SidebarProps) {
+export function Sidebar({ user, access }: SidebarProps) {
+  const allow = (key: AccessKey) => {
+    if (!access?.enforce || !access.ready) return true;
+    if (access.suspended) return false;
+    if (access.fullAccess) return true;
+    return !!access.permissions[key];
+  };
+  const allowAny = (keys: AccessKey[]) => keys.some(allow);
+  const roleSuspended = !!(access?.enforce && access.ready && access.suspended);
   const pathname = usePathname();
   const router = useRouter();
   const { signOut } = useAuth();
@@ -97,6 +116,11 @@ export function Sidebar({ user }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-6 px-3">
+        {roleSuspended ? (
+          <div className="mx-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Your admin role is suspended. Sidebar sections stay hidden until an administrator restores it.
+          </div>
+        ) : (
         <ul className="space-y-2">
           <li>
             <Link href="/" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10 bg-gradient-to-r from-[#556B2F]/5 to-transparent border border-[#556B2F]/20">
@@ -104,30 +128,39 @@ export function Sidebar({ user }: SidebarProps) {
               <span className="font-medium text-[#556B2F]">Zaytoonz</span>
             </Link>
           </li>
+          {allow('profile') && (
           <li>
             <Link href="#" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
               <UserCircleIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               Profile
             </Link>
           </li>
+          )}
+          {allow('users') && (
           <li>
-            <Link href="#" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
+            <Link href="/admin/Users/" className={`flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 hover:bg-[#556B2F]/10 ${pathname?.startsWith('/admin/Users') ? 'bg-[#556B2F]/15 text-[#556B2F] font-medium' : 'text-gray-700'}`}>
               <UsersIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               Users Management
             </Link>
           </li>
+          )}
+          {allow('talents') && (
           <li>
             <Link href="/admin/Talents" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
               <StarIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               Talents Management
             </Link>
           </li>
+          )}
+          {allow('ngos') && (
           <li>
             <Link href="/admin/NGOManagement" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
               <UserGroupIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               NGOs Management
             </Link>
           </li>
+          )}
+          {allowAny(['access.social', 'access.gate']) && (
           <li>
             <button
               onClick={() => setShowAccessMgmt(!showAccessMgmt)}
@@ -143,19 +176,25 @@ export function Sidebar({ user }: SidebarProps) {
             </button>
             {showAccessMgmt && (
               <ul className="pl-10 mt-1 space-y-1">
+                {allow('access.social') && (
                 <li>
                   <Link href="/admin/AccessManagement/SocialMedia" className={subLinkClass("/admin/AccessManagement/SocialMedia")}>
                     <ShareIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Social Media
                   </Link>
                 </li>
+                )}
+                {allow('access.gate') && (
                 <li>
                   <Link href="/admin/AccessManagement/Access" className={subLinkClass("/admin/AccessManagement/Access")}>
                     <KeyIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Access
                   </Link>
                 </li>
+                )}
               </ul>
             )}
           </li>
+          )}
+          {allowAny(['external.overview', 'external.jobs', 'external.funding', 'external.training']) && (
           <li>
             <button
               onClick={() => setShowExternal(!showExternal)}
@@ -169,29 +208,39 @@ export function Sidebar({ user }: SidebarProps) {
             </button>
             {showExternal && (
               <ul className="pl-10 mt-1 space-y-1">
+                {allow('external.overview') && (
                 <li>
                   <Link href="/admin/ExternalOpportunities" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <RectangleGroupIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Overview
                   </Link>
                 </li>
+                )}
+                {allow('external.jobs') && (
                 <li>
                   <Link href="/admin/ExternalOpportunities/Jobs" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <BriefcaseIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Jobs
                   </Link>
                 </li>
+                )}
+                {allow('external.funding') && (
                 <li>
                   <Link href="/admin/ExternalOpportunities/Funding" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <BanknotesIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Funding
                   </Link>
                 </li>
+                )}
+                {allow('external.training') && (
                 <li>
                   <Link href="/admin/ExternalOpportunities/Training" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <AcademicCapIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Training
                   </Link>
                 </li>
+                )}
               </ul>
             )}
           </li>
+          )}
+          {allowAny(['internal.jobs', 'internal.fundings', 'internal.training']) && (
           <li>
             <button
               onClick={() => setShowInternal(!showInternal)}
@@ -205,31 +254,53 @@ export function Sidebar({ user }: SidebarProps) {
             </button>
             {showInternal && (
               <ul className="pl-10 mt-1 space-y-1">
+                {allow('internal.jobs') && (
                 <li>
                   <Link href="/admin/InternalOpportunities/Jobs" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <BriefcaseIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Jobs
                   </Link>
                 </li>
+                )}
+                {allow('internal.fundings') && (
                 <li>
                   <Link href="/admin/InternalOpportunities/Fundings" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <BanknotesIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Fundings
                   </Link>
                 </li>
+                )}
+                {allow('internal.training') && (
                 <li>
                   <Link href="/admin/InternalOpportunities/Trainings" className="flex items-center px-4 py-2 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
                     <AcademicCapIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Training
                   </Link>
                 </li>
+                )}
               </ul>
             )}
           </li>
+          )}
+          {allow('workshop') && (
           <li>
             <Link href="/admin/Workshop" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
               <PresentationChartBarIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               Workshop
             </Link>
           </li>
+          )}
 
+          <li>
+            <a
+              href="https://analytics.google.com/analytics/web/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10"
+            >
+              <ChartBarIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
+              Google Analytics
+            </a>
+          </li>
+
+          {allowAny(['scraper.home', 'scraper.extracted', 'scraper.manual']) && (
           <li>
             <button
               onClick={() => setShowScraper(!showScraper)}
@@ -245,32 +316,42 @@ export function Sidebar({ user }: SidebarProps) {
             </button>
             {showScraper && (
               <ul className="pl-10 mt-1 space-y-1">
+                {allow('scraper.home') && (
                 <li>
                   <Link href="/admin/Scraper" className={subLinkClass("/admin/Scraper")}>
                     <MagnifyingGlassCircleIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Scraper
                   </Link>
                 </li>
+                )}
+                {allow('scraper.extracted') && (
                 <li>
                   <Link href="/admin/Scraper/extracted" className={subLinkClass("/admin/Scraper/extracted")}>
                     <DocumentTextIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Extracted Opportunities
                   </Link>
                 </li>
+                )}
+                {allow('scraper.manual') && (
                 <li>
                   <Link href="/admin/Scraper/manual" className={subLinkClass("/admin/Scraper/manual")}>
                     <ArrowUpTrayIcon className="mr-3 h-4 w-4 flex-shrink-0 text-[#556B2F]" /> Manual Scraper
                   </Link>
                 </li>
+                )}
               </ul>
             )}
           </li>
+          )}
 
+          {allow('morchid') && (
           <li>
             <Link href="#" className="flex items-center px-4 py-3 text-sm rounded-xl group transition-all duration-200 text-gray-700 hover:bg-[#556B2F]/10">
               <WrenchScrewdriverIcon className="mr-3 h-5 w-5 flex-shrink-0 text-[#556B2F]" />
               Morchid
             </Link>
           </li>
+          )}
         </ul>
+        )}
       </nav>
 
       {/* Logout */}

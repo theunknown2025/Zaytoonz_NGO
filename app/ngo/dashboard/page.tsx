@@ -126,7 +126,8 @@ export default function NGODashboard() {
       // Fetch application statistics
       const { data: appData } = await supabase
         .from('opportunity_applications')
-        .select('status, submitted_at');
+        .select('status, submitted_at')
+        .neq('status', 'withdrawn');
 
       if (appData) {
         const now = new Date();
@@ -239,6 +240,7 @@ export default function NGODashboard() {
             full_name
           )
         `)
+        .neq('status', 'withdrawn')
         .order('submitted_at', { ascending: false })
         .limit(5);
 

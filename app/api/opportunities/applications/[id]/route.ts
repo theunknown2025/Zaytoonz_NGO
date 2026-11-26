@@ -158,4 +158,90 @@ export async function DELETE(
       { status: 500 }
     );
   }
+}
+
+const CLOSED_APPLICATION_STATUSES = new Set(['withdrawn', 'rejected', 'accepted', 'approved']);
+
+// PATCH - Withdraw an application on behalf of the candidate
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const supabase = getSupabaseClient();
+    const applicationId = params.id;
+
+    if (!applicationId) {
+      return NextResponse.json(
+        { error: 'Missing application ID' },
+        { status: 400 }
+      );
+    }
+
+    const body = await request.json();
+    const { action, seekerUserId } = body;
+
+    if (action !== 'withdraw') {
+      return NextResponse.json(
+        { error: 'Invalid action' },
+        { status: 400 }
+      );
+    }
+
+    if (!seekerUserId) {
+      return NextResponse.json(
+        { error: 'Missing seeker user' },
+        { status: 400 }
+      );
+    }
+
+    const { data: current, error: currentError } = await supabase
+      .from('opportunity_applications')
+      .select('id, status, seeker_user_id')
+      .eq('id', applicationId)
+      .maybeSingle();
+
+    if (currentError || !current) {
+      return NextResponse.json(
+        { error: 'Application not found' },
+        { status: 404 }
+      );
+    }
+
+    if (current.seeker_user_id !== seekerUserId) {
+      return NextResponse.json(
+        { error: 'You can only withdraw your own application' },
+        { status: 403 }
+      );
+    }
+
+    if (CLOSED_APPLICATION_STATUSES.has(String(current.status || '').toLowerCase())) {
+      return NextResponse.json(
+        { error: 'This application can no longer be withdrawn' },
+        { status: 409 }
+      );
+    }
+
+    const { error } = await supabase
+      .from('opportunity_applications')
+      .delete()
+      .eq('id', applicationId)
+      .eq('seeker_user_id', seekerUserId);
+
+    if (error) {
+      console.error('Database error:', error);
+      return NextResponse.json(
+        { error: 'Failed to withdraw application' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch (error) {
+    console.error('API error:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
+  }
 } 

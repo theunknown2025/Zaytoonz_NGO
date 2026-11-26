@@ -95,7 +95,8 @@ async function getInternalOpportunities(type: string | null) {
       const { data: applications, error: appError } = await supabase
         .from('opportunity_applications')
         .select('opportunity_id')
-        .in('opportunity_id', opportunityIds);
+        .in('opportunity_id', opportunityIds)
+        .neq('status', 'withdrawn');
       
       if (!appError && applications) {
         applicationCounts = applications.reduce((acc: Record<string, number>, app: any) => {

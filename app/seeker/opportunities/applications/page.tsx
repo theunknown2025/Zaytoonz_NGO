@@ -36,15 +36,134 @@ interface Application {
   };
 }
 
+const CLOSED_STATUSES = ['withdrawn', 'rejected', 'accepted', 'approved'];
+
+function canWithdrawApplication(status: string) {
+  return !CLOSED_STATUSES.includes(status.toLowerCase());
+}
+
+function formatStatusLabel(status: string) {
+  return status
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+const WithdrawApplicationModal = ({
+  application,
+  isOpen,
+  acknowledged,
+  submitting,
+  error,
+  onAcknowledgedChange,
+  onCancel,
+  onConfirm,
+}: {
+  application: Application | null;
+  isOpen: boolean;
+  acknowledged: boolean;
+  submitting: boolean;
+  error: string | null;
+  onAcknowledgedChange: (value: boolean) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) => {
+  if (!isOpen || !application) return null;
+
+  const title = application.opportunity_description?.title || application.opportunities.title || 'this opportunity';
+  const isDraft = application.status.toLowerCase() === 'draft';
+
+  return (
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4"
+      role="presentation"
+      onClick={() => {
+        if (!submitting) onCancel();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="withdraw-application-title"
+        className="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 p-6 border-b border-gray-200">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100">
+            <ExclamationTriangleIcon className="h-6 w-6 text-amber-700" />
+          </div>
+          <div>
+            <h2 id="withdraw-application-title" className="text-lg font-semibold text-gray-900">
+              Withdraw this application?
+            </h2>
+            <p className="text-sm text-gray-600 mt-1">
+              You are about to withdraw your {isDraft ? 'draft ' : ''}application for <span className="font-medium text-gray-800">{title}</span>.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <h3 className="text-sm font-semibold text-amber-900">Disclaimer</h3>
+            <ul className="mt-2 space-y-2 text-sm text-amber-950 list-disc list-inside">
+              <li>Withdrawing permanently deletes this application.</li>
+              <li>It will be removed from My Applications.</li>
+              <li>The organization will no longer see this application.</li>
+              <li>This cannot be undone.</li>
+            </ul>
+          </div>
+
+          <label className="flex items-start gap-3 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              disabled={submitting}
+              onChange={(event) => onAcknowledgedChange(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-olive-dark focus:ring-olive-light"
+            />
+            <span>I have read the disclaimer and understand that withdrawing this application is permanent.</span>
+          </label>
+
+          {error && (
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-3 p-6 border-t border-gray-200">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={submitting}
+            className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-60"
+          >
+            Keep application
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={!acknowledged || submitting}
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {submitting ? 'Withdrawing...' : 'Confirm withdrawal'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Modal component for displaying application details
 const ApplicationModal = ({ 
   application, 
   isOpen, 
-  onClose 
+  onClose,
+  onWithdraw,
 }: { 
   application: Application | null;
   isOpen: boolean;
   onClose: () => void;
+  onWithdraw: (application: Application) => void;
 }) => {
   const [formStructure, setFormStructure] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -179,12 +298,13 @@ const ApplicationModal = ({
             <div className="bg-blue-50 p-4 rounded-lg">
               <h3 className="font-medium text-blue-800 mb-2">Application Status</h3>
               <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                application.status.toLowerCase() === 'accepted' ? 'bg-green-100 text-green-800' :
+                application.status.toLowerCase() === 'accepted' || application.status.toLowerCase() === 'approved' ? 'bg-green-100 text-green-800' :
                 application.status.toLowerCase() === 'rejected' ? 'bg-red-100 text-red-800' :
+                application.status.toLowerCase() === 'withdrawn' ? 'bg-gray-200 text-gray-700' :
                 application.status.toLowerCase() === 'submitted' ? 'bg-yellow-100 text-yellow-800' :
                 'bg-gray-100 text-gray-800'
               }`}>
-                {application.status}
+                {formatStatusLabel(application.status)}
               </span>
             </div>
             <div className="bg-gray-50 p-4 rounded-lg">
@@ -251,6 +371,15 @@ const ApplicationModal = ({
 
         {/* Footer */}
         <div className="flex justify-end gap-3 p-6 border-t border-gray-200">
+          {canWithdrawApplication(application.status) && (
+            <button
+              type="button"
+              onClick={() => onWithdraw(application)}
+              className="mr-auto px-4 py-2 border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+            >
+              Withdraw application
+            </button>
+          )}
           <button
             onClick={onClose}
             className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
@@ -281,6 +410,10 @@ export default function ApplicationsPage() {
   const [user, setUser] = useState<any>(null);
   const [selectedApplication, setSelectedApplication] = useState<Application | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<Application | null>(null);
+  const [withdrawAcknowledged, setWithdrawAcknowledged] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   useEffect(() => {
     const initializeData = async () => {
@@ -301,7 +434,11 @@ export default function ApplicationsPage() {
           throw new Error(data.error || 'Failed to fetch applications');
         }
 
-        setApplications(data.applications || []);
+        setApplications(
+          (data.applications || []).filter(
+            (application: Application) => application.status.toLowerCase() !== 'withdrawn'
+          )
+        );
       } catch (err) {
         console.error('Error fetching applications:', err);
         setError(err instanceof Error ? err.message : 'Failed to load applications');
@@ -321,6 +458,52 @@ export default function ApplicationsPage() {
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setSelectedApplication(null);
+  };
+
+  const openWithdrawDialog = (application: Application) => {
+    setWithdrawTarget(application);
+    setWithdrawAcknowledged(false);
+    setWithdrawError(null);
+  };
+
+  const closeWithdrawDialog = () => {
+    if (withdrawing) return;
+    setWithdrawTarget(null);
+    setWithdrawAcknowledged(false);
+    setWithdrawError(null);
+  };
+
+  const handleConfirmWithdraw = async () => {
+    if (!withdrawTarget || !user || !withdrawAcknowledged) return;
+
+    setWithdrawing(true);
+    setWithdrawError(null);
+    try {
+      const response = await fetch(`/api/opportunities/applications/${withdrawTarget.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'withdraw', seekerUserId: user.id }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to withdraw application');
+      }
+
+      setApplications((current) =>
+        current.filter((application) => application.id !== withdrawTarget.id)
+      );
+      setSelectedApplication((current) =>
+        current && current.id === withdrawTarget.id ? null : current
+      );
+      setIsModalOpen(false);
+      setWithdrawTarget(null);
+      setWithdrawAcknowledged(false);
+    } catch (err) {
+      setWithdrawError(err instanceof Error ? err.message : 'Failed to withdraw application');
+    } finally {
+      setWithdrawing(false);
+    }
   };
 
   const filteredApplications = selectedCategory === 'all' 
@@ -353,6 +536,7 @@ export default function ApplicationsPage() {
       case 'interview scheduled': return 'bg-blue-100 text-blue-800';
       case 'in_progress': return 'bg-blue-100 text-blue-800';
       case 'draft': return 'bg-amber-100 text-amber-800';
+      case 'withdrawn': return 'bg-gray-200 text-gray-700';
       case 'submitted':
       case 'in review':
       case 'under review': return 'bg-yellow-100 text-yellow-800';
@@ -507,7 +691,7 @@ export default function ApplicationsPage() {
                         {application.opportunities.opportunity_type}
                       </span>
                       <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(application.status)}`}>
-                        {application.status}
+                        {formatStatusLabel(application.status)}
                       </span>
                     </div>
                   </div>
@@ -536,7 +720,9 @@ export default function ApplicationsPage() {
                       <p>
                         {application.status.toLowerCase() === 'draft'
                           ? 'Draft — you can still edit this application'
-                          : 'Submitted — this application can no longer be edited'}
+                          : application.status.toLowerCase() === 'withdrawn'
+                            ? 'Withdrawn — you are no longer being considered for this opportunity'
+                            : 'Submitted — this application can no longer be edited'}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -552,6 +738,15 @@ export default function ApplicationsPage() {
                       >
                         View Application
                       </button>
+                      {canWithdrawApplication(application.status) && (
+                        <button
+                          type="button"
+                          onClick={() => openWithdrawDialog(application)}
+                          className="px-4 py-2 border border-red-300 text-red-700 rounded-md hover:bg-red-50 transition-colors text-sm font-medium"
+                        >
+                          Withdraw
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -566,8 +761,20 @@ export default function ApplicationsPage() {
           application={selectedApplication}
           isOpen={isModalOpen}
           onClose={handleCloseModal}
+          onWithdraw={openWithdrawDialog}
         />
       )}
+
+      <WithdrawApplicationModal
+        application={withdrawTarget}
+        isOpen={Boolean(withdrawTarget)}
+        acknowledged={withdrawAcknowledged}
+        submitting={withdrawing}
+        error={withdrawError}
+        onAcknowledgedChange={setWithdrawAcknowledged}
+        onCancel={closeWithdrawDialog}
+        onConfirm={handleConfirmWithdraw}
+      />
     </>
   );
 } 

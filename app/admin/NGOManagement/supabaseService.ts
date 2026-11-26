@@ -36,6 +36,9 @@ export interface NGOProfile {
   legal_rep_phone: string;
   legal_rep_function: string;
   profile_image_url?: string;
+  banner_url?: string;
+  logo_url?: string;
+  mission_statement?: string;
   created_at: string;
   updated_at: string;
   approval_status: 'pending' | 'approved' | 'rejected';

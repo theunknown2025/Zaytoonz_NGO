@@ -278,6 +278,9 @@ export default function ApplicationProcessPanel({
       {application.processStatus === 'rejected' && (
         <p className="text-sm text-red-700 font-medium">Application was rejected.</p>
       )}
+      {application.processStatus === 'withdrawn' && (
+        <p className="text-sm text-gray-700 font-medium">This application was withdrawn by the candidate.</p>
+      )}
     </div>
   );
 }

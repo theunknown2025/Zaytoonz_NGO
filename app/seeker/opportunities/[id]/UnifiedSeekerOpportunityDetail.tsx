@@ -33,6 +33,10 @@ import OpportunityFaqDisplay from '@/app/components/OpportunityFaqDisplay';
 import OpportunityDocumentsList from '@/app/components/OpportunityDocumentsList';
 import OpportunityActionButtonsDisplay from '@/app/components/OpportunityActionButtonsDisplay';
 import { deleteOpportunity } from '@/app/ngo/opportunities/services/opportunityService';
+import {
+  buildOpportunityPath,
+  opportunityOrganizationLabel,
+} from '@/app/lib/opportunityPaths';
 import toast from 'react-hot-toast';
 
 function isNgoAccount(userType?: string | null) {
@@ -111,12 +115,12 @@ export default function UnifiedSeekerOpportunityDetail({
   const router = useRouter();
   const { user: sessionUser } = useAuth();
   const orgId = ngoPageId ?? opportunity.organizationProfile?.id;
-  const orgName = opportunity.organization || 'Organization';
+  const orgName = opportunityOrganizationLabel(opportunity);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [viewerNgoProfileId, setViewerNgoProfileId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const opportunityPathPrefix = audience === 'ngo' ? '/ngo/opportunities' : '/seeker/opportunities';
+  const pathBase = audience === 'ngo' ? 'ngo' : 'seeker';
 
   useEffect(() => {
     let cancelled = false;
@@ -386,18 +390,22 @@ export default function UnifiedSeekerOpportunityDetail({
         <nav className="mb-4 text-sm text-olive-600" aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href={ngoViewer ? '/ngo/dashboard' : '/'} className="hover:text-olive-800">
-                {ngoViewer ? 'Dashboard' : 'Home'}
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li>
               <Link
                 href={ngoViewer ? '/ngo/opportunities?tab=list' : '/seeker/opportunities'}
                 className="hover:text-olive-800"
               >
                 Opportunities
               </Link>
+            </li>
+            <li aria-hidden="true">/</li>
+            <li className="truncate max-w-[28ch]">
+              {orgId ? (
+                <Link href={`/public/ngo/${orgId}`} className="hover:text-olive-800">
+                  {orgName}
+                </Link>
+              ) : (
+                <span className="text-olive-700">{orgName}</span>
+              )}
             </li>
             <li aria-hidden="true">/</li>
             <li className="text-olive-800 font-medium truncate max-w-[60ch]">{opportunity.title}</li>
@@ -653,7 +661,14 @@ export default function UnifiedSeekerOpportunityDetail({
                   {relatedOpportunities.map((related) => (
                     <li key={related.id}>
                       <Link
-                        href={`${opportunityPathPrefix}/${related.id}`}
+                        href={buildOpportunityPath(
+                          {
+                            id: related.id,
+                            title: related.title,
+                            organization: orgName,
+                          },
+                          pathBase
+                        )}
                         className="group flex items-start gap-3 rounded-xl border border-olive-100 p-3 hover:border-olive-300 hover:bg-olive-50/60 transition"
                       >
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-olive-50 text-olive-700">

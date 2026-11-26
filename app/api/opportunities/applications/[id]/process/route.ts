@@ -143,6 +143,14 @@ export async function POST(
     }
 
     const { application, steps, submissions } = state;
+
+    if (application.status === 'withdrawn' || application.processStatus === 'withdrawn') {
+      return NextResponse.json(
+        { error: 'This application has been withdrawn' },
+        { status: 409 }
+      );
+    }
+
     const currentStep = steps[application.currentStepIndex];
 
     if (action === 'submit_step_form') {

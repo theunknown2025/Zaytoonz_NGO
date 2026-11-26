@@ -1,7 +1,5 @@
 import { supabase } from '@/app/lib/supabase';
-
-// Public URL base for published opportunities
-const publicBaseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+import { buildOpportunityAbsoluteUrl } from '@/app/lib/opportunityPaths';
 
 /**
  * Interface for publish status
@@ -65,6 +63,31 @@ export const publishOpportunity = async (opportunityId: string): Promise<{ succe
 
     // Generate a slug for the opportunity
     const slug = generateSlug(title) + '-' + Date.now().toString().substring(7);
+
+    let organization: string | undefined;
+    try {
+      const { data: oppRow } = await supabase
+        .from('opportunities')
+        .select('user_id')
+        .eq('id', opportunityId)
+        .maybeSingle();
+      if (oppRow?.user_id) {
+        const { data: profile } = await supabase
+          .from('ngo_profile')
+          .select('name')
+          .eq('user_id', oppRow.user_id)
+          .maybeSingle();
+        organization = profile?.name || undefined;
+      }
+    } catch {
+      // optional enrichment for pretty URL
+    }
+
+    const publicUrl = buildOpportunityAbsoluteUrl({
+      id: opportunityId,
+      title,
+      organization,
+    });
     
     // Store the slug in local storage only if in browser environment
     if (isBrowser()) {
@@ -75,7 +98,8 @@ export const publishOpportunity = async (opportunityId: string): Promise<{ succe
         // Add/update this opportunity
         existingPublished[opportunityId] = {
           slug: slug,
-          publishedAt: new Date().toISOString()
+          publishedAt: new Date().toISOString(),
+          publicUrl,
         };
         
         // Save back to storage
@@ -88,7 +112,7 @@ export const publishOpportunity = async (opportunityId: string): Promise<{ succe
     
     return { 
       success: true, 
-      publicUrl: `${publicBaseUrl}/ngo/opportunities/${slug}?id=${opportunityId}` 
+      publicUrl,
     };
   } catch (error: any) {
     console.error('Error publishing opportunity:', error);
@@ -120,7 +144,9 @@ export const getPublishStatus = async (opportunityId: string): Promise<PublishSt
         isPublished: true,
         publishedAt: opportunityData.publishedAt,
         slug: opportunityData.slug,
-        publicUrl: `${publicBaseUrl}/ngo/opportunities/${opportunityData.slug}?id=${opportunityId}`,
+        publicUrl:
+          opportunityData.publicUrl ||
+          buildOpportunityAbsoluteUrl({ id: opportunityId, title: opportunityData.slug }),
       };
     }
     

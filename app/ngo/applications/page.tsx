@@ -143,7 +143,14 @@ export default function ApplicationsPage() {
         });
       }
       
-      setOpportunities(data.opportunities || []);
+      setOpportunities(
+        (data.opportunities || []).map((opportunity: OpportunityWithApplications) => ({
+          ...opportunity,
+          applications: (opportunity.applications || []).filter(
+            (application) => application.status?.toLowerCase() !== 'withdrawn'
+          ),
+        }))
+      );
     } catch (error) {
       console.error('Error fetching applications:', error);
       setError(error instanceof Error ? error.message : 'Failed to fetch applications');

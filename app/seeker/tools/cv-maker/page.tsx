@@ -22,6 +22,7 @@ import {
   CheckIcon,
   ListBulletIcon,
   EyeIcon,
+  ArrowUpTrayIcon,
 } from '@heroicons/react/24/outline';
 // Import components
 import GeneralSection from './components/GeneralSection';
@@ -47,7 +48,19 @@ import CvSettingsMenu from './components/CvSettingsMenu';
 import { CVData, ExternalLink } from './types';
 
 // Import Supabase service
-import { saveCV, getCVs, getCVById, deleteCV, updateCVName } from './supabaseService';
+import {
+  saveCV,
+  getCVs,
+  getCVById,
+  deleteCV,
+  updateCVName,
+  uploadKeptCV,
+  getUploadedCVs,
+  downloadUploadedCV,
+  deleteUploadedCV,
+  updateUploadedCVName,
+  type UploadedCV,
+} from './supabaseService';
 import { toast, Toaster } from 'react-hot-toast';
 
 export default function CVMaker() {
@@ -72,10 +85,13 @@ export default function CVMaker() {
   
   // Saved CVs management
   const [savedCVs, setSavedCVs] = useState<any[]>([]);
+  const [uploadedCVs, setUploadedCVs] = useState<UploadedCV[]>([]);
   const [currentCVId, setCurrentCVId] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameTarget, setRenameTarget] = useState<'created' | 'uploaded'>('created');
   const [cvName, setCvName] = useState('');
   const [isCVModified, setIsCVModified] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -173,12 +189,18 @@ export default function CVMaker() {
     const loadSavedCVs = async () => {
       setCvLoading(true);
       try {
-        const { data, error } = await getCVs();
-        if (error) {
-          console.error('Error loading CVs:', error);
+        const [createdResult, uploadedResult] = await Promise.all([getCVs(), getUploadedCVs()]);
+        if (createdResult.error) {
+          console.error('Error loading CVs:', createdResult.error);
           toast.error('Failed to load saved CVs');
-        } else if (data) {
-          setSavedCVs(data);
+        } else if (createdResult.data) {
+          setSavedCVs(createdResult.data);
+        }
+        if (uploadedResult.error) {
+          console.error('Error loading uploaded CVs:', uploadedResult.error);
+          toast.error('Failed to load uploaded CVs');
+        } else if (uploadedResult.data) {
+          setUploadedCVs(uploadedResult.data);
         }
       } catch (err) {
         console.error('Error in CV fetch:', err);
@@ -706,15 +728,16 @@ export default function CVMaker() {
   };
   
   // Function to handle rename CV
-  const handleRenameCV = (id: string, name: string) => {
+  const handleRenameCV = (id: string, name: string, target: 'created' | 'uploaded' = 'created') => {
+    setRenameTarget(target);
     setRenameId(id);
-    setCvName(name);
+    setRenameDraft(name);
     setIsRenameModalOpen(true);
   };
   
   // Function to complete rename
   const completeRename = async () => {
-    if (!cvName.trim()) {
+    if (!renameDraft.trim()) {
       toast.error('Please enter a name for your CV');
       return;
     }
@@ -724,18 +747,31 @@ export default function CVMaker() {
     setLoading(true);
     
     try {
-      const { data, error } = await updateCVName(renameId, cvName);
-      
-      if (error) {
-        console.error('Error renaming CV:', error);
-        toast.error('Failed to rename CV');
-        return;
-      }
-      
-      // Refresh the CVs list
-      const { data: cvsList, error: listError } = await getCVs();
-      if (!listError && cvsList) {
-        setSavedCVs(cvsList);
+      if (renameTarget === 'uploaded') {
+        const { error } = await updateUploadedCVName(renameId, renameDraft.trim());
+        if (error) {
+          console.error('Error renaming uploaded CV:', error);
+          toast.error('Failed to rename CV');
+          return;
+        }
+        const { data: uploadedList } = await getUploadedCVs();
+        if (uploadedList) setUploadedCVs(uploadedList);
+      } else {
+        const { error } = await updateCVName(renameId, renameDraft.trim());
+        
+        if (error) {
+          console.error('Error renaming CV:', error);
+          toast.error('Failed to rename CV');
+          return;
+        }
+        
+        const { data: cvsList, error: listError } = await getCVs();
+        if (!listError && cvsList) {
+          setSavedCVs(cvsList);
+        }
+        if (currentCVId === renameId) {
+          setCvName(renameDraft.trim());
+        }
       }
       
       setIsRenameModalOpen(false);
@@ -822,6 +858,62 @@ export default function CVMaker() {
       toast.error('Failed to delete CV');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const refreshUploadedCVs = async () => {
+    const { data, error } = await getUploadedCVs();
+    if (error) {
+      console.error('Error loading uploaded CVs:', error);
+      return;
+    }
+    if (data) setUploadedCVs(data);
+  };
+
+  const handleKeptCV = async (file: File) => {
+    const { error } = await uploadKeptCV(file);
+    if (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'object' && error && 'message' in error
+            ? String((error as { message: unknown }).message)
+            : 'Failed to upload CV';
+      throw new Error(message);
+    }
+    await refreshUploadedCVs();
+    toast.success('CV saved. It was not analyzed and is listed under Uploaded CVs.');
+  };
+
+  const deleteUploadedHandler = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this uploaded CV?')) {
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error } = await deleteUploadedCV(id);
+      if (error) {
+        console.error('Error deleting uploaded CV:', error);
+        toast.error('Failed to delete CV');
+        return;
+      }
+      await refreshUploadedCVs();
+      toast.success('Uploaded CV deleted');
+    } catch (err) {
+      console.error('Error in uploaded CV delete:', err);
+      toast.error('Failed to delete CV');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadUploadedHandler = async (cv: UploadedCV) => {
+    try {
+      await downloadUploadedCV(cv);
+    } catch (err) {
+      console.error('Error downloading uploaded CV:', err);
+      toast.error('Failed to download CV');
     }
   };
   
@@ -981,7 +1073,11 @@ export default function CVMaker() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         {/* CV Maker */}
         <div className="min-w-0 space-y-6">
-          <CvSettingsMenu onExtracted={handleCvExtracted} disabled={exportLoading} />
+          <CvSettingsMenu
+            onExtracted={handleCvExtracted}
+            onKept={handleKeptCV}
+            disabled={exportLoading}
+          />
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h2 className="text-2xl font-semibold text-gray-800 mb-2">Build Your Professional CV</h2>
             <p className="text-gray-600">
@@ -1153,18 +1249,103 @@ export default function CVMaker() {
     );
   };
 
+  const formatUploadedSize = (bytes: number | null) => {
+    if (!bytes) return '';
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   // Function to render the My CVs tab
   const renderSavedCVsTab = () => {
     return (
-      <div>
-        <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
-          <h2 className="text-2xl font-semibold text-gray-800 mb-2">My Saved CVs</h2>
+      <div className="space-y-6">
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <h2 className="text-2xl font-semibold text-gray-800 mb-2">My CVs</h2>
           <p className="text-gray-600">
-            View and manage all your saved CVs. You can edit, rename, delete, or export any of your saved CVs.
+            Uploaded files stay as they are. CVs you build in CV Maker can be edited and exported.
           </p>
         </div>
-        
+
         <div className="bg-white rounded-xl shadow-sm p-6">
+          <div className="flex items-start gap-3 mb-4">
+            <ArrowUpTrayIcon className="w-6 h-6 text-olive-medium mt-0.5" />
+            <div>
+              <h3 className="text-lg font-semibold text-gray-800">Uploaded CVs</h3>
+              <p className="text-sm text-gray-600">
+                Original files you chose to keep. These were not analyzed and are not part of a CV Maker draft.
+              </p>
+            </div>
+          </div>
+          {cvLoading ? (
+            <p className="text-sm text-gray-500 py-6 text-center">Loading uploaded CVs...</p>
+          ) : uploadedCVs.length === 0 ? (
+            <div className="flex flex-col items-center py-8 text-center border border-dashed border-gray-200 rounded-lg">
+              <ArrowUpTrayIcon className="w-10 h-10 text-gray-300 mb-3" />
+              <p className="text-gray-500 mb-4">You have not uploaded a CV yet.</p>
+              <button
+                className="px-4 py-2 bg-white border border-olive-dark text-olive-dark rounded-md hover:bg-olive-50 transition-colors"
+                onClick={() => setActiveTab('create')}
+              >
+                Upload a CV
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {uploadedCVs.map((cv) => (
+                <div key={cv.id} className="border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+                  <div className="p-4 bg-gray-50 border-b border-gray-200 flex items-center gap-3">
+                    <DocumentTextIcon className="w-8 h-8 text-olive-medium shrink-0" />
+                    <div className="min-w-0">
+                      <h4 className="font-medium truncate">{cv.name}</h4>
+                      <p className="text-xs text-gray-500 truncate">{cv.file_name}</p>
+                      <p className="text-xs text-gray-500">
+                        Uploaded {new Date(cv.created_at).toLocaleDateString()}
+                        {cv.file_size ? ` · ${formatUploadedSize(cv.file_size)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="p-3 flex flex-wrap gap-2">
+                    <button
+                      className="flex items-center px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm"
+                      onClick={() => downloadUploadedHandler(cv)}
+                      title="Download original file"
+                    >
+                      <DocumentArrowDownIcon className="w-4 h-4 mr-1" />
+                      <span>Download</span>
+                    </button>
+                    <button
+                      className="flex items-center px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm"
+                      onClick={() => handleRenameCV(cv.id, cv.name, 'uploaded')}
+                      title="Rename CV"
+                    >
+                      <PencilIcon className="w-4 h-4 mr-1" />
+                      <span>Rename</span>
+                    </button>
+                    <button
+                      className="flex items-center px-2 py-1 bg-red-50 hover:bg-red-100 rounded text-sm text-red-600"
+                      onClick={() => deleteUploadedHandler(cv.id)}
+                      title="Delete CV"
+                    >
+                      <TrashIcon className="w-4 h-4 mr-1" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm p-6">
+          <div className="flex items-start gap-3 mb-4">
+            <PencilIcon className="w-6 h-6 text-olive-medium mt-0.5" />
+            <div>
+              <h3 className="text-lg font-semibold text-gray-800">Created in CV Maker</h3>
+              <p className="text-sm text-gray-600">
+                CVs you built or filled from an analyzed upload. You can edit, rename, export, or delete them.
+              </p>
+            </div>
+          </div>
           {cvLoading ? (
             <div className="flex flex-col items-center py-12 text-center">
               <div className="animate-spin mb-4">
@@ -1173,13 +1354,13 @@ export default function CVMaker() {
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               </div>
-              <p className="text-gray-500">Loading your saved CVs...</p>
+              <p className="text-gray-500">Loading your CVs...</p>
             </div>
           ) : savedCVs.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-center">
-              <FolderIcon className="w-16 h-16 text-gray-300 mb-4" />
-              <p className="text-gray-500 mb-6">You don't have any saved CVs yet.</p>
-              <button 
+            <div className="flex flex-col items-center py-8 text-center border border-dashed border-gray-200 rounded-lg">
+              <FolderIcon className="w-10 h-10 text-gray-300 mb-3" />
+              <p className="text-gray-500 mb-4">You have not created a CV in CV Maker yet.</p>
+              <button
                 className="px-4 py-2 bg-olive-medium text-white rounded-md flex items-center gap-2 hover:bg-olive-dark transition-colors"
                 onClick={() => {
                   resetCV();
@@ -1187,16 +1368,16 @@ export default function CVMaker() {
                 }}
               >
                 <PlusIcon className="w-5 h-5" />
-                Create Your First CV
+                Create a CV
               </button>
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {savedCVs.map(cv => (
-                  <div 
-                    key={cv.id} 
-                    className={`border rounded-lg shadow-sm overflow-hidden 
+                  <div
+                    key={cv.id}
+                    className={`border rounded-lg shadow-sm overflow-hidden
                       ${currentCVId === cv.id ? 'border-olive-medium' : 'border-gray-200'}`}
                   >
                     <div className="p-4 bg-gray-50 border-b border-gray-200 flex items-center gap-3">
@@ -1207,7 +1388,7 @@ export default function CVMaker() {
                       </div>
                     </div>
                     <div className="p-3 flex flex-wrap gap-2">
-                      <button 
+                      <button
                         className="flex items-center px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm"
                         onClick={() => loadCV(cv)}
                         title="Edit CV"
@@ -1215,7 +1396,7 @@ export default function CVMaker() {
                         <PencilIcon className="w-4 h-4 mr-1" />
                         <span>Edit</span>
                       </button>
-                      <button 
+                      <button
                         className="flex items-center px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm"
                         onClick={() => handleRenameCV(cv.id, cv.name)}
                         title="Rename CV"
@@ -1223,7 +1404,7 @@ export default function CVMaker() {
                         <PencilIcon className="w-4 h-4 mr-1" />
                         <span>Rename</span>
                       </button>
-                      <button 
+                      <button
                         className="flex items-center px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm"
                         onClick={() => exportSpecificCV(cv)}
                         disabled={exportLoading}
@@ -1232,9 +1413,9 @@ export default function CVMaker() {
                         <DocumentArrowDownIcon className="w-4 h-4 mr-1" />
                         <span>Download</span>
                       </button>
-                      <button 
+                      <button
                         className="flex items-center px-2 py-1 bg-red-50 hover:bg-red-100 rounded text-sm text-red-600"
-                                                    onClick={() => deleteCVHandler(cv.id)}
+                        onClick={() => deleteCVHandler(cv.id)}
                         title="Delete CV"
                       >
                         <TrashIcon className="w-4 h-4 mr-1" />
@@ -1244,9 +1425,9 @@ export default function CVMaker() {
                   </div>
                 ))}
               </div>
-              
+
               <div className="flex justify-center mt-8">
-                <button 
+                <button
                   className="px-4 py-2 bg-olive-medium text-white rounded-md flex items-center gap-2 hover:bg-olive-dark transition-colors"
                   onClick={() => {
                     resetCV();
@@ -1458,8 +1639,8 @@ export default function CVMaker() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">New CV Name</label>
                   <input
                     type="text"
-                    value={cvName}
-                    onChange={(e) => setCvName(e.target.value)}
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-olive-light"
                     placeholder="Enter a new name for your CV"
                     autoFocus

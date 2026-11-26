@@ -15,11 +15,13 @@ import {
   TagIcon
 } from '@heroicons/react/24/outline';
 import { type OpportunityType } from '../../services/opportunityService';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 
 interface OpportunityCardProps {
   opportunity: {
     id: string;
     title: string;
+    organization?: string;
     description?: string;
     location?: string;
     hours?: string;
@@ -195,7 +197,14 @@ export default function OpportunityCard({ opportunity, onDelete }: OpportunityCa
         <div className="flex items-center justify-between">
           <div className="flex space-x-2">
             <Link
-              href={`/ngo/opportunities/${opportunity.id}`}
+              href={buildOpportunityPath(
+                {
+                  id: opportunity.id,
+                  title: opportunity.title,
+                  organization: opportunity.organization || 'organization',
+                },
+                'ngo'
+              )}
               className="inline-flex items-center px-3 py-1 border border-gray-300 shadow-sm text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 transition-colors"
             >
               <EyeIcon className="h-3 w-3 mr-1" />

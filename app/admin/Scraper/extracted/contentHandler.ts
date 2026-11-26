@@ -1,5 +1,5 @@
 // contentHandler.ts
-// Utility functions to clean and polish extracted opportunity content on the client side.
+// Cleans opportunity page text before it is saved.
 
 import OpenAI from 'openai';
 
@@ -179,26 +179,19 @@ export function polishOpportunityContent(opp: RawOpportunityContent): CleanedOpp
 }
 
 /**
- * OpenAI-powered cleaner: let the model decide what is important opportunity
- * information and return structured, polished sections.
- *
- * This runs in the browser using NEXT_PUBLIC_OPENAI_API_KEY, similar to the
- * seeker text analysis utilities.
+ * OpenAI-powered cleaner: keep the opportunity text and drop site boilerplate.
+ * Called on the server during extraction, before the row is saved.
  */
 export async function polishOpportunityContentWithAI(
   opp: RawOpportunityContent
 ): Promise<CleanedOpportunityContent> {
   try {
-    const apiKey = process.env.NEXT_PUBLIC_OPENAI_API_KEY || '';
+    const apiKey = process.env.OPENAI_API_KEY || process.env.NEXT_PUBLIC_OPENAI_API_KEY || '';
     if (!apiKey) {
-      // No key configured: fall back to local cleaner
       return polishOpportunityContent(opp);
     }
 
-    const openai = new OpenAI({
-      apiKey,
-      dangerouslyAllowBrowser: true,
-    });
+    const openai = new OpenAI({ apiKey });
 
     // Build a single text block to send to the model (prefer structured fields, then raw_content)
     const localCleaned = polishOpportunityContent(opp);

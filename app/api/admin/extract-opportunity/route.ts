@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/app/lib/supabase';
 import { getServerScraperBaseUrl } from '@/app/lib/scraper-url';
+import { polishOpportunityContentWithAI } from '@/app/admin/Scraper/extracted/contentHandler';
 
 interface ExtractRequest {
   /** NGO this batch is attributed to (required for new rows; updates existing rows when URL already extracted) */
@@ -240,7 +241,15 @@ export async function POST(request: NextRequest) {
           job_type: extractedData.contract_type || extractedData.job_type || extractedData.employment_type || null,
         };
 
-        // Insert with FULL RAW CONTENT
+        // Polish before the first save so Extracted Opportunities stores the cleaned text.
+        const sourceText = filteredContent || fullRawContent || '';
+        console.log(`✨ Polishing content before save (${sourceText.length} characters)`);
+        const polished = await polishOpportunityContentWithAI({
+          description: sourceText || null,
+          raw_content: sourceText || null,
+        });
+        const polishedText = polished.combinedPlainText || sourceText || null;
+
         const { data: record, error: insertError } = await supabase
           .from('extracted_opportunity_content')
           .insert({
@@ -249,27 +258,26 @@ export async function POST(request: NextRequest) {
             source_url: opp.url,
             scraped_opportunity_id: opp.scraped_opportunity_id || null,
             ngo_profile_id: resolvedNgoId,
-            // FULL RAW CONTENT - not summarized by AI
-            raw_content: filteredContent || fullRawContent || null,
-            description: filteredContent || fullRawContent || null, // Use trimmed content as description
+            raw_content: polishedText,
+            description: [polished.overview, polished.extra].filter(Boolean).join('\n\n') || polishedText,
             structured_content: { 
               ...extractedData, 
               raw_content_length: fullRawContent?.length || 0,
-              filtered_content_length: filteredContent?.length || 0
+              filtered_content_length: filteredContent?.length || 0,
+              polished_content_length: polishedText?.length || 0,
             },
-            // Main info for table display
             company: normalizedData.company,
             location: normalizedData.location,
             salary_range: normalizedData.salary_range,
             job_type: normalizedData.job_type,
             deadline: deadlineDate,
-            // Other fields are null - content is in raw_content
-            requirements: null,
-            benefits: null,
-            responsibilities: null,
-            qualifications: null,
-            application_instructions: null,
-            contact_info: null,
+            requirements: polished.requirements,
+            benefits: polished.benefits,
+            responsibilities: polished.responsibilities,
+            qualifications: polished.qualifications,
+            application_instructions: polished.howToApply,
+            contact_info: polished.contactInfo,
+            content_polished_at: new Date().toISOString(),
             extraction_status: 'completed',
             extracted_at: new Date().toISOString(),
             model_used: 'raw-content + gpt-4o-mini',

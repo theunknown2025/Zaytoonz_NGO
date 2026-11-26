@@ -35,7 +35,6 @@ import {
   getDefaultSelectedColumns,
   type ExtractedOpportunity as ExcelExtractedOpportunity
 } from './excelExporter';
-import { polishOpportunityContent, polishOpportunityContentWithAI, type CleanedOpportunityContent } from './contentHandler';
 
 interface ExtractedOpportunity {
   id: string;
@@ -102,18 +101,12 @@ export default function ExtractedOpportunitiesPage() {
   const [totalCount, setTotalCount] = useState(0);
   const itemsPerPage = 20;
   
-  // Selected opportunity for detail view
-  const [selectedOpportunity, setSelectedOpportunity] = useState<ExtractedOpportunity | null>(null);
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [polishedContent, setPolishedContent] = useState<CleanedOpportunityContent | null>(null);
-  const [isPolishingContent, setIsPolishingContent] = useState(false);
+  // Expanded row shows the saved polished text
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   
   // Delete confirmation
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  
-  // Update content state
-  const [isUpdatingContent, setIsUpdatingContent] = useState(false);
 
   const fetchOpportunities = useCallback(async () => {
     setIsLoading(true);
@@ -234,120 +227,15 @@ export default function ExtractedOpportunitiesPage() {
     }
   };
 
-  const handleUpdateContent = async () => {
-    if (!selectedOpportunity || !polishedContent) {
-      setError('No polished content available to update');
-      return;
-    }
-
-    setIsUpdatingContent(true);
-    setError(null);
-
-    try {
-      // Map polished content to database fields
-      const updateData = {
-        description: polishedContent.overview || null,
-        responsibilities: polishedContent.responsibilities || null,
-        requirements: polishedContent.requirements || null,
-        qualifications: polishedContent.qualifications || null,
-        benefits: polishedContent.benefits || null,
-        application_instructions: polishedContent.howToApply || null,
-        contact_info: polishedContent.contactInfo || null,
-        raw_content: polishedContent.combinedPlainText || null, // Store cleaned version
-        content_polished_at: new Date().toISOString(), // Mark as polished
-      };
-
-      const response = await fetch(`/api/admin/extract-opportunity/${selectedOpportunity.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(updateData),
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        setSuccessMessage('Content updated successfully with polished version!');
-        
-        // Update the local opportunity state with the new content
-        setSelectedOpportunity({
-          ...selectedOpportunity,
-          ...updateData,
-          content_polished_at: new Date().toISOString(),
-        });
-        
-        // Refresh the list to show updated content
-        setTimeout(() => {
-          fetchOpportunities();
-        }, 1000);
-      } else {
-        const result = await response.json();
-        setError(result.error || 'Failed to update content');
-      }
-    } catch (err) {
-      setError('Failed to update content: ' + (err instanceof Error ? err.message : 'Unknown error'));
-    } finally {
-      setIsUpdatingContent(false);
-    }
-  };
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     setSuccessMessage('Copied to clipboard!');
     setTimeout(() => setSuccessMessage(null), 2000);
   };
 
-  // Polish content with AI when modal opens (only if not already polished)
-  useEffect(() => {
-    if (showDetailModal && selectedOpportunity) {
-      // Check if content has already been polished
-      if (selectedOpportunity.content_polished_at) {
-        // Content is already polished - use existing database content
-        const polishedFromDB: CleanedOpportunityContent = {
-          overview: selectedOpportunity.description || null,
-          responsibilities: selectedOpportunity.responsibilities || null,
-          requirements: selectedOpportunity.requirements || null,
-          qualifications: selectedOpportunity.qualifications || null,
-          benefits: selectedOpportunity.benefits || null,
-          howToApply: selectedOpportunity.application_instructions || null,
-          contactInfo: selectedOpportunity.contact_info || null,
-          extra: null,
-          combinedPlainText: [
-            selectedOpportunity.description,
-            selectedOpportunity.responsibilities,
-            selectedOpportunity.requirements,
-            selectedOpportunity.qualifications,
-            selectedOpportunity.benefits,
-            selectedOpportunity.application_instructions,
-            selectedOpportunity.contact_info,
-          ]
-            .filter(Boolean)
-            .join('\n\n')
-            .trim() || selectedOpportunity.raw_content || '',
-        };
-        setPolishedContent(polishedFromDB);
-        setIsPolishingContent(false);
-      } else {
-        // Content not polished yet - use AI to polish it
-        setIsPolishingContent(true);
-        setPolishedContent(null);
-        
-        polishOpportunityContentWithAI(selectedOpportunity)
-          .then((polished) => {
-            setPolishedContent(polished);
-            setIsPolishingContent(false);
-          })
-          .catch((error) => {
-            console.error('Error polishing content:', error);
-            // Fallback to rule-based cleaner on error
-            setPolishedContent(polishOpportunityContent(selectedOpportunity));
-            setIsPolishingContent(false);
-          });
-      }
-    } else {
-      setPolishedContent(null);
-    }
-  }, [showDetailModal, selectedOpportunity]);
+  const toggleExpanded = (id: string) => {
+    setExpandedId((current) => (current === id ? null : id));
+  };
 
   const filteredOpportunities = opportunities.filter(opp => {
     // Country filter
@@ -409,9 +297,33 @@ export default function ExtractedOpportunitiesPage() {
     return content.substring(0, 200) + '...';
   };
   
+  // Saved polished sections. Extraction polishes before the first save.
+  const getPolishedSections = (opp: ExtractedOpportunity) => {
+    const sections = [
+      { label: 'Description', text: opp.description || '' },
+      { label: 'Responsibilities', text: opp.responsibilities || '' },
+      { label: 'Requirements', text: opp.requirements || '' },
+      { label: 'Qualifications', text: opp.qualifications || '' },
+      { label: 'Benefits', text: opp.benefits || '' },
+      { label: 'How to Apply', text: opp.application_instructions || '' },
+      { label: 'Contact', text: opp.contact_info || '' },
+    ].filter((section) => section.text.trim());
+
+    if (sections.length > 0) return sections;
+    const fallback = getFullContent(opp);
+    return fallback ? [{ label: 'Content', text: fallback }] : [];
+  };
+
+  const getPolishedPlainText = (opp: ExtractedOpportunity) => {
+    const sections = getPolishedSections(opp);
+    if (sections.length === 0) return '';
+    if (sections.length === 1) return sections[0].text;
+    return sections.map((section) => `${section.label}\n${section.text}`).join('\n\n');
+  };
+
   // Get full content for display
   const getFullContent = (opp: ExtractedOpportunity) => {
-    // Prefer raw_content as it's the combined content, then description
+    // Prefer raw_content as it's the combined polished text, then description
     let content = opp.raw_content || opp.description || '';
     
     // If no content, try to extract from structured_content
@@ -502,7 +414,7 @@ export default function ExtractedOpportunitiesPage() {
             </div>
             <div>
               <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">Extracted Opportunities</h1>
-              <p className="text-gray-500 text-sm">Full content extracted from opportunity detail pages</p>
+              <p className="text-gray-500 text-sm">Polished content saved from opportunity detail pages</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -768,24 +680,28 @@ export default function ExtractedOpportunitiesPage() {
                   <tbody className="divide-y divide-gray-100">
                     {filteredOpportunities.map((opp) => {
                       const attrOrg = attributedNgoName(opp);
+                      const isExpanded = expandedId === opp.id;
+                      const polishedSections = getPolishedSections(opp);
                       return (
-                      <tr key={opp.id} className="hover:bg-gray-50 transition-colors">
+                      <React.Fragment key={opp.id}>
+                      <tr
+                        className={`transition-colors cursor-pointer ${isExpanded ? 'bg-[#556B2F]/5' : 'hover:bg-gray-50'}`}
+                        onClick={() => toggleExpanded(opp.id)}
+                      >
                         {/* Title Column */}
                         <td className="px-4 py-4 align-top">
                           <div className="max-w-[200px]">
-                            <h4 className="font-semibold text-gray-900 line-clamp-2 leading-tight">{opp.title}</h4>
-                            <div className="flex items-center gap-2 mt-2 flex-wrap">
+                            <div className="flex items-start gap-2">
+                              <ChevronDownIcon className={`h-4 w-4 mt-1 flex-shrink-0 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                              <h4 className="font-semibold text-gray-900 line-clamp-2 leading-tight">{opp.title}</h4>
+                            </div>
+                            <div className="flex items-center gap-2 mt-2 flex-wrap pl-6">
                               <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-full border capitalize ${getTypeBadge(opp.opportunity_type)}`}>
                                 {opp.opportunity_type}
                               </span>
                               <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-full border capitalize ${getStatusBadge(opp.extraction_status)}`}>
                                 {opp.extraction_status}
                               </span>
-                              {opp.content_polished_at && (
-                                <span className="inline-flex px-2 py-0.5 text-xs font-medium rounded-full border bg-green-100 text-green-700 border-green-200" title={`Polished on ${new Date(opp.content_polished_at).toLocaleDateString()}`}>
-                                  ✨ Polished
-                                </span>
-                              )}
                             </div>
                           </div>
                         </td>
@@ -810,13 +726,14 @@ export default function ExtractedOpportunitiesPage() {
                               href={opp.source_url}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
                               className="text-[#556B2F] hover:text-[#3A4D1F] text-sm break-all line-clamp-2 flex items-start gap-1"
                             >
                               <LinkIcon className="h-4 w-4 flex-shrink-0 mt-0.5" />
                               <span className="break-all">{opp.source_url.replace(/^https?:\/\//, '').slice(0, 40)}...</span>
                             </a>
                             <button
-                              onClick={() => copyToClipboard(opp.source_url)}
+                              onClick={(e) => { e.stopPropagation(); copyToClipboard(opp.source_url); }}
                               className="mt-1 text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1"
                             >
                               <ClipboardDocumentIcon className="h-3 w-3" />
@@ -885,13 +802,10 @@ export default function ExtractedOpportunitiesPage() {
                                           {getContentWordCount(opp).toLocaleString()} words
                                         </span>
                                       )}
-                                      <button
-                                        onClick={() => { setSelectedOpportunity(opp); setShowDetailModal(true); }}
-                                        className="text-[#556B2F] hover:text-[#3A4D1F] text-sm font-medium flex items-center gap-1"
-                                      >
+                                      <span className="text-[#556B2F] text-sm font-medium flex items-center gap-1">
                                         <EyeIcon className="h-4 w-4" />
-                                        View Full Content
-                                      </button>
+                                        {isExpanded ? 'Hide full content' : 'View full content'}
+                                      </span>
                                     </div>
                                   </>
                                 ) : (
@@ -906,23 +820,24 @@ export default function ExtractedOpportunitiesPage() {
                         <td className="px-4 py-4 align-top">
                           <div className="flex items-start justify-end gap-1">
                             <button
-                              onClick={() => { setSelectedOpportunity(opp); setShowDetailModal(true); }}
+                              onClick={(e) => { e.stopPropagation(); toggleExpanded(opp.id); }}
                               className="p-2 text-[#556B2F] hover:bg-[#556B2F]/10 rounded-lg transition-colors"
-                              title="View Details"
+                              title={isExpanded ? 'Hide full content' : 'View full content'}
                             >
-                              <EyeIcon className="h-5 w-5" />
+                              <ChevronDownIcon className={`h-5 w-5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                             </button>
                             <a
                               href={opp.source_url}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
                               className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                               title="Open Source URL"
                             >
                               <ArrowTopRightOnSquareIcon className="h-5 w-5" />
                             </a>
                             <button
-                              onClick={() => setDeleteId(opp.id)}
+                              onClick={(e) => { e.stopPropagation(); setDeleteId(opp.id); }}
                               className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                               title="Delete"
                             >
@@ -931,6 +846,44 @@ export default function ExtractedOpportunitiesPage() {
                           </div>
                         </td>
                       </tr>
+                      {isExpanded && (
+                        <tr className="bg-[#556B2F]/5">
+                          <td colSpan={6} className="px-4 pb-4">
+                            <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
+                                <h4 className="text-sm font-semibold text-gray-800">Full polished content</h4>
+                                <button
+                                  onClick={() => copyToClipboard(getPolishedPlainText(opp))}
+                                  disabled={!getPolishedPlainText(opp)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                  <ClipboardDocumentIcon className="h-3.5 w-3.5" />
+                                  Copy
+                                </button>
+                              </div>
+                              <div className="max-h-[480px] overflow-y-auto">
+                                {polishedSections.length === 0 ? (
+                                  <p className="p-4 text-sm text-gray-400 italic">No content extracted</p>
+                                ) : polishedSections.length === 1 ? (
+                                  <p className="p-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
+                                    {polishedSections[0].text}
+                                  </p>
+                                ) : (
+                                  <div className="divide-y divide-gray-100">
+                                    {polishedSections.map((section) => (
+                                      <div key={section.label} className="p-4">
+                                        <h5 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">{section.label}</h5>
+                                        <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{section.text}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                       );
                     })}
                   </tbody>
@@ -968,321 +921,6 @@ export default function ExtractedOpportunitiesPage() {
           )}
         </div>
       </div>
-
-      {/* Detail Modal - Full Content View */}
-      {showDetailModal && selectedOpportunity && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto" onClick={() => setShowDetailModal(false)}>
-          <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] overflow-hidden my-8" onClick={(e) => e.stopPropagation()}>
-            {/* Modal Header */}
-            <div className="bg-[#556B2F] p-6 text-white">
-              <div className="flex justify-between items-start">
-                <div className="flex-1 min-w-0 pr-4">
-                  <div className="flex items-center gap-3 mb-2 flex-wrap">
-                    <span className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full border capitalize bg-white/20 border-white/30`}>
-                      {selectedOpportunity.opportunity_type}
-                    </span>
-                    <span className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full border capitalize bg-white/20 border-white/30`}>
-                      {selectedOpportunity.extraction_status}
-                    </span>
-                    {selectedOpportunity.content_polished_at && (
-                      <span className="inline-flex px-2.5 py-1 text-xs font-medium rounded-full border bg-green-500/30 border-green-400/50 text-white" title={`Content was polished on ${new Date(selectedOpportunity.content_polished_at).toLocaleString()}`}>
-                        ✨ Already Polished
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="text-xl font-bold">{selectedOpportunity.title}</h2>
-                  {attributedNgoName(selectedOpportunity) && (
-                    <p className="mt-2 text-sm text-white/80">
-                      Attributed NGO:{' '}
-                      <span className="font-medium text-white">{attributedNgoName(selectedOpportunity)}</span>
-                    </p>
-                  )}
-                </div>
-                <button 
-                  onClick={() => setShowDetailModal(false)} 
-                  className="p-2 hover:bg-white/20 rounded-lg transition-colors"
-                >
-                  <XMarkIcon className="w-6 h-6" />
-                </button>
-              </div>
-            </div>
-            
-            {/* Modal Content */}
-            <div className="p-6 overflow-y-auto max-h-[60vh]">
-              {/* URL */}
-              <div className="mb-6 p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm text-gray-600 flex-1 min-w-0">
-                    <LinkIcon className="h-4 w-4 flex-shrink-0" />
-                    <a 
-                      href={selectedOpportunity.source_url} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-[#556B2F] hover:underline truncate"
-                    >
-                      {selectedOpportunity.source_url}
-                    </a>
-                  </div>
-                  <button
-                    onClick={() => copyToClipboard(selectedOpportunity.source_url)}
-                    className="ml-2 p-2 text-gray-500 hover:bg-gray-200 rounded-lg"
-                  >
-                    <ClipboardDocumentIcon className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Main Information Summary */}
-              <div className="mb-6 grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-[#556B2F]/10 rounded-lg border border-[#556B2F]/20">
-                {selectedOpportunity.company && (
-                  <div>
-                    <span className="text-xs text-[#556B2F] font-medium uppercase">Company</span>
-                    <p className="text-gray-900 font-medium flex items-center gap-1">
-                      <BuildingOfficeIcon className="h-4 w-4 text-gray-400" />
-                      {selectedOpportunity.company}
-                    </p>
-                  </div>
-                )}
-                {selectedOpportunity.location && (
-                  <div>
-                    <span className="text-xs text-[#556B2F] font-medium uppercase">Location</span>
-                    <p className="text-gray-900 font-medium flex items-center gap-1">
-                      <MapPinIcon className="h-4 w-4 text-gray-400" />
-                      {selectedOpportunity.location}
-                    </p>
-                  </div>
-                )}
-                {selectedOpportunity.salary_range && (
-                  <div>
-                    <span className="text-xs text-[#556B2F] font-medium uppercase">Salary</span>
-                    <p className="text-gray-900 font-medium flex items-center gap-1">
-                      <CurrencyDollarIcon className="h-4 w-4 text-gray-400" />
-                      {selectedOpportunity.salary_range}
-                    </p>
-                  </div>
-                )}
-                {selectedOpportunity.job_type && (
-                  <div>
-                    <span className="text-xs text-[#556B2F] font-medium uppercase">Contract Type</span>
-                    <p className="text-gray-900 font-medium flex items-center gap-1">
-                      <BriefcaseIcon className="h-4 w-4 text-gray-400" />
-                      {selectedOpportunity.job_type}
-                    </p>
-                  </div>
-                )}
-                {selectedOpportunity.deadline && (
-                  <div>
-                    <span className="text-xs text-[#556B2F] font-medium uppercase">Deadline</span>
-                    <p className="text-gray-900 font-medium flex items-center gap-1">
-                      <CalendarIcon className="h-4 w-4 text-gray-400" />
-                      {new Date(selectedOpportunity.deadline).toLocaleDateString()}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Full Content Section */}
-              <div className="mb-6">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide flex items-center gap-2">
-                    <DocumentTextIcon className="h-5 w-5" />
-                    Full Extracted Content
-                  </h3>
-                  {hasContent(selectedOpportunity) && (
-                    <span className="text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded">
-                      {polishedContent?.combinedPlainText 
-                        ? polishedContent.combinedPlainText.split(/\s+/).filter(w => w.length > 0).length.toLocaleString()
-                        : getContentWordCount(selectedOpportunity).toLocaleString()} words
-                      {isPolishingContent && ' (cleaning...)'}
-                    </span>
-                  )}
-                </div>
-                <div className="bg-gray-50 rounded-lg border border-gray-200 max-h-[400px] overflow-y-auto">
-                  {isPolishingContent ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                      <div className="w-8 h-8 border-4 border-gray-200 border-t-[#556B2F] rounded-full animate-spin mb-3"></div>
-                      <p className="text-sm text-gray-500">Cleaning content with AI...</p>
-                    </div>
-                  ) : polishedContent && polishedContent.combinedPlainText ? (
-                    <div className="divide-y divide-gray-200">
-                      {/* Overview / Description */}
-                      {polishedContent.overview && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Description</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.overview}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Responsibilities */}
-                      {polishedContent.responsibilities && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Responsibilities / Scope of Work</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.responsibilities}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Requirements */}
-                      {polishedContent.requirements && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Requirements</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.requirements}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Qualifications */}
-                      {polishedContent.qualifications && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Qualifications</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.qualifications}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Benefits */}
-                      {polishedContent.benefits && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Benefits</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.benefits}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Application Instructions */}
-                      {polishedContent.howToApply && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">How to Apply</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.howToApply}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Contact Info */}
-                      {polishedContent.contactInfo && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Contact Information</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.contactInfo}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Additional Details */}
-                      {polishedContent.extra && (
-                        <div className="p-4">
-                          <h4 className="text-xs font-semibold text-[#556B2F] uppercase mb-2">Additional Details</h4>
-                          <p className="text-gray-700 whitespace-pre-wrap leading-relaxed text-sm">
-                            {polishedContent.extra}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="p-4">
-                      <p className="text-gray-400 italic">No content extracted</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Extraction Error */}
-              {selectedOpportunity.extraction_status === 'failed' && selectedOpportunity.extraction_error && (
-                <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-                  <h3 className="text-sm font-semibold text-red-800 mb-2">Extraction Error</h3>
-                  <p className="text-sm text-red-700">{selectedOpportunity.extraction_error}</p>
-                </div>
-              )}
-
-              {/* Extraction Metadata */}
-              <div className="mt-6 pt-6 border-t border-gray-200">
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Extraction Info</h3>
-                <div className="grid grid-cols-3 gap-4 text-sm">
-                  <div>
-                    <span className="text-gray-500">Model:</span>
-                    <p className="font-medium text-gray-700">{selectedOpportunity.model_used || 'N/A'}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Extracted:</span>
-                    <p className="font-medium text-gray-700">
-                      {selectedOpportunity.extracted_at 
-                        ? new Date(selectedOpportunity.extracted_at).toLocaleString() 
-                        : 'N/A'}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Cost:</span>
-                    <p className="font-medium text-gray-700">
-                      {selectedOpportunity.extraction_cost 
-                        ? `$${selectedOpportunity.extraction_cost.toFixed(6)}` 
-                        : 'N/A'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            {/* Modal Footer */}
-            <div className="p-6 bg-gray-50 border-t border-gray-200 flex justify-between items-center">
-              <button 
-                onClick={() => setShowDetailModal(false)} 
-                className="px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors"
-              >
-                Close
-              </button>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => {
-                    // Use polished AI-cleaned content for copying
-                    const content = polishedContent?.combinedPlainText || getFullContent(selectedOpportunity);
-                    copyToClipboard(content);
-                  }}
-                  disabled={!polishedContent?.combinedPlainText && !selectedOpportunity.raw_content && !selectedOpportunity.description}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ClipboardDocumentIcon className="w-4 h-4" />
-                  Copy Full Content
-                </button>
-                {polishedContent && polishedContent.combinedPlainText && (
-                  <button
-                    onClick={handleUpdateContent}
-                    disabled={isUpdatingContent || isPolishingContent}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {isUpdatingContent ? (
-                      <>
-                        <ArrowPathIcon className="w-4 h-4 animate-spin" />
-                        Updating...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircleIcon className="w-4 h-4" />
-                        Update Content
-                      </>
-                    )}
-                  </button>
-                )}
-                <a 
-                  href={selectedOpportunity.source_url} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#556B2F] hover:bg-[#6B8E23] text-white font-medium rounded-lg transition-colors"
-                >
-                  <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-                  View Original
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Delete Confirmation Modal */}
       {deleteId && (

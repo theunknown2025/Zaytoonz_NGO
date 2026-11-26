@@ -17,6 +17,7 @@ export const useFetchNGOs = () => {
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [totalCount, setTotalCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -44,7 +45,7 @@ export const useFetchNGOs = () => {
     }
   };
 
-  const fetchPaginatedNGOs = async (page: number = 1, limit: number = 10) => {
+  const fetchPaginatedNGOs = async (page: number = 1, limit: number = pageSize) => {
     try {
       setLoading(true);
       setError(null);
@@ -67,7 +68,7 @@ export const useFetchNGOs = () => {
     }
   };
 
-  const searchNGOs = async (term: string, page: number = 1, limit: number = 10) => {
+  const searchNGOs = async (term: string, page: number = 1, limit: number = pageSize) => {
     try {
       setLoading(true);
       setError(null);
@@ -147,7 +148,7 @@ export const useFetchNGOs = () => {
 
       toast.success('NGO account deleted permanently');
 
-      const perPage = 10;
+      const perPage = pageSize;
       const nextTotal = Math.max(0, totalCount - 1);
       const maxPage = Math.max(1, Math.ceil(nextTotal / perPage) || 1);
       const page = Math.min(currentPage, maxPage);
@@ -177,9 +178,18 @@ export const useFetchNGOs = () => {
     return matchesSearch && matchesStatus;
   });
 
+  const changePageSize = (size: number) => {
+    setPageSize(size);
+    if (searchTerm) {
+      void searchNGOs(searchTerm, 1, size);
+    } else {
+      void fetchPaginatedNGOs(1, size);
+    }
+  };
+
   // Initial load
   useEffect(() => {
-    fetchPaginatedNGOs(1);
+    fetchPaginatedNGOs(1, 15);
     fetchStats();
   }, []);
 
@@ -189,12 +199,14 @@ export const useFetchNGOs = () => {
     error,
     stats,
     currentPage,
+    pageSize,
     totalCount,
     searchTerm,
     statusFilter,
     approvingNGO,
     deletingNGO,
     setStatusFilter,
+    changePageSize,
     fetchAllNGOs,
     fetchPaginatedNGOs,
     searchNGOs,

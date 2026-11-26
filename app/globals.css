@@ -222,4 +222,32 @@ body {
   .chevron-rotate.expanded {
     transform: rotate(180deg);
   }
+}
+
+/* Empty date fields: show DD/MM/YYYY instead of the browser locale placeholder (jj/mm/aaaa). */
+@supports selector(input[type="date"]::-webkit-datetime-edit) {
+  input[type="date"] {
+    position: relative;
+  }
+
+  input[type="date"]:is([value=""], :not([value])):not([data-empty="false"]) {
+    color: transparent;
+  }
+
+  input[type="date"]:is([value=""], :not([value])):not([data-empty="false"])::-webkit-calendar-picker-indicator {
+    opacity: 1;
+  }
+
+  input[type="date"]:is([value=""], :not([value])):not([data-empty="false"])::before {
+    content: "DD/MM/YYYY";
+    color: #9ca3af;
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    padding-left: inherit;
+    pointer-events: none;
+  }
 } 

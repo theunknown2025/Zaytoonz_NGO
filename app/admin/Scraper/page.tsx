@@ -1284,14 +1284,14 @@ export default function ScraperPage() {
               
               <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <p className="text-sm text-blue-800">
-                  <strong className="text-blue-900">{selectedJobs.size}</strong> opportunities will be extracted using AI. 
-                  The full content from each source URL will be saved to the database.
+                  <strong className="text-blue-900">{selectedJobs.size}</strong> opportunities will be extracted, polished, then saved.
+                  The polished text is what appears on Extracted Opportunities.
                 </p>
               </div>
 
               <div className="mt-4 p-4 bg-amber-50 rounded-lg border border-amber-200">
                 <p className="text-sm text-amber-800">
-                  <strong>Note:</strong> This process visits each opportunity&apos;s URL and extracts detailed content. 
+                  <strong>Note:</strong> This process visits each opportunity URL, polishes the page text, then saves it.
                   It may take a few seconds per opportunity.
                 </p>
               </div>
@@ -1299,7 +1299,7 @@ export default function ScraperPage() {
               {isExtracting && extractionProgress.total > 0 && (
                 <div className="mt-4">
                   <div className="flex justify-between text-sm text-gray-600 mb-2">
-                    <span>Extracting...</span>
+                    <span>Extracting and polishing...</span>
                     <span>{extractionProgress.current} / {extractionProgress.total}</span>
                   </div>
                   <div className="w-full bg-gray-200 rounded-full h-2">
@@ -1329,7 +1329,7 @@ export default function ScraperPage() {
                 {isExtracting ? (
                   <>
                     <ArrowPathIcon className="w-4 h-4 animate-spin" />
-                    Extracting...
+                    Extracting and polishing...
                   </>
                 ) : (
                   <>

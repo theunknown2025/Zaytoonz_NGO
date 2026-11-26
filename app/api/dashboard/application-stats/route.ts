@@ -27,7 +27,8 @@ export async function GET() {
       // Fallback to direct query if RPC doesn't exist
       const { data: appData, error: appError } = await supabase
         .from('opportunity_applications')
-        .select('status, submitted_at');
+        .select('status, submitted_at')
+        .neq('status', 'withdrawn');
 
       if (appError) {
         throw appError;

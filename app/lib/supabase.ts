@@ -173,6 +173,18 @@ export async function signInUser(email: string, password: string) {
       return { user: null, error: 'Invalid email or password' };
     }
 
+    if (userData.user_type === 'Admin') {
+      const { data: accessRows, error: accessError } = await supabase
+        .from('admin_sidebar_access')
+        .select('status')
+        .eq('user_id', userData.id)
+        .limit(1);
+
+      if (!accessError && accessRows?.[0]?.status === 'suspended') {
+        return { user: null, error: 'This admin role has been suspended. Contact an administrator.' };
+      }
+    }
+
     return { 
       user: {
         id: userData.id,

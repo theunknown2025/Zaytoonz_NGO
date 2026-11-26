@@ -17,6 +17,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { AuthService } from '@/app/lib/auth';
 import { getOpportunities, type Opportunity } from '@/app/lib/opportunities';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 import {
   ALERT_TYPE_LABELS,
   deleteSeekerAlert,
@@ -388,7 +389,11 @@ export default function OpportunitiesAlertsPage() {
                                 </span>
                               </div>
                               <Link
-                                href={`/seeker/opportunities/${opportunity.id}`}
+                                href={buildOpportunityPath({
+                                  id: opportunity.id,
+                                  title: opportunity.title,
+                                  organization: opportunity.organization,
+                                })}
                                 className="inline-flex mt-3 text-sm font-medium text-olive hover:text-olive-medium"
                               >
                                 View opportunity

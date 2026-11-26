@@ -9,12 +9,12 @@ import OpportunityPageWrapper from '@/app/seeker/opportunities/[id]/OpportunityP
 import LandingStyleOpportunityDetail from '@/app/seeker/opportunities/[id]/LandingStyleOpportunityDetail';
 import UnifiedSeekerOpportunityDetail from '@/app/seeker/opportunities/[id]/UnifiedSeekerOpportunityDetail';
 import { supabase } from '@/app/lib/supabase';
+import {
+  buildOpportunityAbsoluteUrl,
+  opportunityOrganizationLabel,
+} from '@/app/lib/opportunityPaths';
 
 export type OpportunityDetailAudience = 'seeker' | 'ngo';
-
-function publicShareUrl(opportunityId: string) {
-  return `${process.env.NEXT_PUBLIC_SITE_URL || ''}/seeker/opportunities/${opportunityId}`;
-}
 
 function ErrorState({ title, message }: { title: string; message: string }) {
   return (
@@ -26,6 +26,20 @@ function ErrorState({ title, message }: { title: string; message: string }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function shareUrl(
+  opportunity: { id: string; title?: string; organization?: string },
+  audience: OpportunityDetailAudience
+) {
+  return buildOpportunityAbsoluteUrl(
+    {
+      id: opportunity.id,
+      title: opportunity.title,
+      organization: opportunity.organization,
+    },
+    audience === 'ngo' ? 'ngo' : 'seeker'
   );
 }
 
@@ -66,6 +80,7 @@ export default async function OpportunityDetailById({
       const oppBase = opportunityFromExtractedRecord(extracted);
       const extractedOpportunity = {
         ...oppBase,
+        organization: opportunityOrganizationLabel(oppBase),
         description:
           (extracted as { raw_content?: string; description?: string }).raw_content ||
           (extracted as { raw_content?: string; description?: string }).description ||
@@ -77,7 +92,7 @@ export default async function OpportunityDetailById({
       return (
         <UnifiedSeekerOpportunityDetail
           opportunity={extractedOpportunity}
-          pageUrl={publicShareUrl(extractedOpportunity.id)}
+          pageUrl={shareUrl(extractedOpportunity, audience)}
           applyAuthRequired={false}
           listingKind="external_feed"
           richDescription={false}
@@ -118,14 +133,18 @@ export default async function OpportunityDetailById({
         );
       }
 
-      const scrapedOpportunity = opportunityFromScrapedRecord(scrapedRow);
+      const scrapedBase = opportunityFromScrapedRecord(scrapedRow);
+      const scrapedOpportunity = {
+        ...scrapedBase,
+        organization: opportunityOrganizationLabel(scrapedBase),
+      };
       const { opportunities: relatedOpportunities, ngoProfileId: relatedNgoProfileId } =
         await getRelatedOpportunitiesForOpportunity(scrapedOpportunity, 3);
 
       return (
         <UnifiedSeekerOpportunityDetail
           opportunity={scrapedOpportunity}
-          pageUrl={publicShareUrl(scrapedOpportunity.id)}
+          pageUrl={shareUrl(scrapedOpportunity, audience)}
           applyAuthRequired={false}
           listingKind="external_feed"
           richDescription
@@ -147,16 +166,20 @@ export default async function OpportunityDetailById({
       );
     }
 
-    const pageUrl = publicShareUrl(opportunity.id);
+    const opportunityWithOrg = {
+      ...opportunity,
+      organization: opportunityOrganizationLabel(opportunity),
+    };
+    const pageUrl = shareUrl(opportunityWithOrg, audience);
     const { opportunities: relatedOpportunities, ngoProfileId: relatedNgoProfileId } =
-      await getRelatedOpportunitiesForOpportunity(opportunity, 3);
+      await getRelatedOpportunitiesForOpportunity(opportunityWithOrg, 3);
     const ngoPageId =
       relatedNgoProfileId ?? opportunity.organizationProfile?.id ?? opportunity.ngoProfileId ?? null;
 
     if (opportunity.isAdminPosted) {
       return (
         <LandingStyleOpportunityDetail
-          opportunity={opportunity}
+          opportunity={opportunityWithOrg}
           pageUrl={pageUrl}
           relatedOpportunities={relatedOpportunities}
           ngoPageId={ngoPageId}
@@ -167,7 +190,7 @@ export default async function OpportunityDetailById({
 
     return (
       <OpportunityPageWrapper
-        opportunity={opportunity}
+        opportunity={opportunityWithOrg}
         relatedOpportunities={relatedOpportunities}
         ngoPageId={ngoPageId}
         audience={audience}

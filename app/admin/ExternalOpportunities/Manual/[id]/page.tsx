@@ -11,6 +11,7 @@ import {
 import { supabase } from '@/app/lib/supabase';
 import { toast } from 'react-hot-toast';
 import { getOpportunityById, type Opportunity } from '@/app/lib/opportunities';
+import { buildOpportunityAbsoluteUrl } from '@/app/lib/opportunityPaths';
 import LandingStyleOpportunityDetail from '@/app/seeker/opportunities/[id]/LandingStyleOpportunityDetail';
 import OpportunityPageWrapper from '@/app/seeker/opportunities/[id]/OpportunityPageWrapper';
 
@@ -118,10 +119,11 @@ export default function ViewManualOpportunityPage() {
     );
   }
 
-  const pageUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/seeker/opportunities/${opportunity.id}`
-      : `${process.env.NEXT_PUBLIC_SITE_URL || ''}/seeker/opportunities/${opportunity.id}`;
+  const pageUrl = buildOpportunityAbsoluteUrl({
+    id: opportunity.id,
+    title: opportunity.title,
+    organization: opportunity.organization,
+  });
 
   return (
     <div className="min-h-screen bg-olive-50">

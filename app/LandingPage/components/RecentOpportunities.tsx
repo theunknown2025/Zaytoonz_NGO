@@ -14,6 +14,7 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import type { LanguageCode } from '../translations';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 
 interface Opportunity {
   id: string;
@@ -298,32 +299,22 @@ const RecentOpportunities: React.FC<RecentOpportunitiesProps> = ({ lang, transla
                     </div>
                   </div>
 
-                  {/* Action Button */}
-                  {opportunity.source === 'scraped' &&
-                  opportunity.source_url &&
-                  /^https?:\/\//i.test(opportunity.source_url) ? (
-                    <a
-                      href={opportunity.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-gradient-to-r from-olive-500 to-olive-600 hover:from-olive-600 hover:to-olive-700 text-white py-3 px-4 rounded-lg font-semibold hover:shadow-lg transition-all duration-300 flex items-center justify-center space-x-2 group"
-                    >
-                      <span>{translations.viewOpportunity}</span>
-                      <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                    </a>
-                  ) : (
-                    <a
-                      href={`/seeker/opportunities/${opportunity.id}`}
-                      className="w-full bg-gradient-to-r from-olive-500 to-olive-600 hover:from-olive-600 hover:to-olive-700 text-white py-3 px-4 rounded-lg font-semibold hover:shadow-lg transition-all duration-300 flex items-center justify-center space-x-2 group"
-                    >
-                      <span>
-                        {opportunity.source === 'ngo'
-                          ? translations.viewDetails
-                          : translations.viewOpportunity}
-                      </span>
-                      <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                    </a>
-                  )}
+                  {/* Always open the Zaytoonz opportunity page (not the original external URL). */}
+                  <a
+                    href={buildOpportunityPath({
+                      id: opportunity.id,
+                      title: opportunity.description_title || opportunity.title,
+                      organization: opportunity.company,
+                    })}
+                    className="w-full bg-gradient-to-r from-olive-500 to-olive-600 hover:from-olive-600 hover:to-olive-700 text-white py-3 px-4 rounded-lg font-semibold hover:shadow-lg transition-all duration-300 flex items-center justify-center space-x-2 group"
+                  >
+                    <span>
+                      {opportunity.source === 'ngo'
+                        ? translations.viewDetails
+                        : translations.viewOpportunity}
+                    </span>
+                    <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                  </a>
                 </div>
               </div>
             ))}

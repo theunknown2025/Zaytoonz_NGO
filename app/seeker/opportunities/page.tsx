@@ -36,6 +36,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid';
 import { getOpportunities, searchOpportunities, type Opportunity } from '@/app/lib/opportunities';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 import {
   FAVORITES_CHANGED_EVENT,
   readFavoriteIds,
@@ -540,8 +541,18 @@ function OpportunitiesPageContent() {
     filterOpportunities();
   };
 
-  const handleOpportunityClick = (opportunityId: string) => {
-    router.push(`/seeker/opportunities/${opportunityId}`);
+  const handleOpportunityClick = (opportunity: {
+    id: string;
+    title?: string;
+    organization?: string;
+  }) => {
+    router.push(
+      buildOpportunityPath({
+        id: opportunity.id,
+        title: opportunity.title,
+        organization: opportunity.organization,
+      })
+    );
   };
 
   const toggleSaveOpportunity = (opportunityId: string, event: React.MouseEvent) => {
@@ -582,7 +593,7 @@ function OpportunitiesPageContent() {
     return (
       <div 
         className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30 transform hover:scale-[1.02] opportunity-card"
-        onClick={() => handleOpportunityClick(opportunity.id)}
+        onClick={() => handleOpportunityClick(opportunity)}
       >
         {/* Header */}
         <div className="flex items-start justify-between mb-4">
@@ -722,7 +733,7 @@ function OpportunitiesPageContent() {
     return (
       <div 
         className="bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30"
-        onClick={() => handleOpportunityClick(opportunity.id)}
+        onClick={() => handleOpportunityClick(opportunity)}
       >
         <div className="flex items-center justify-between">
           {/* Left Section - Main Info */}

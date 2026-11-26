@@ -12,12 +12,14 @@ export default function NGOManagementPage() {
     loading,
     stats,
     currentPage,
+    pageSize,
     totalCount,
     searchTerm,
     statusFilter,
     approvingNGO,
     deletingNGO,
     setStatusFilter,
+    changePageSize,
     fetchPaginatedNGOs,
     searchNGOs,
     handleApproval,
@@ -31,12 +33,14 @@ export default function NGOManagementPage() {
       loading={loading}
       stats={stats}
       currentPage={currentPage}
+      pageSize={pageSize}
       totalCount={totalCount}
       searchTerm={searchTerm}
       statusFilter={statusFilter}
       approvingNGO={approvingNGO}
       deletingNGO={deletingNGO}
       setStatusFilter={setStatusFilter}
+      changePageSize={changePageSize}
       fetchPaginatedNGOs={fetchPaginatedNGOs}
       searchNGOs={searchNGOs}
       handleApproval={handleApproval}

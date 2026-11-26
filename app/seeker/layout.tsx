@@ -11,15 +11,27 @@ function isNgoAccount(userType?: string | null) {
   return userType === 'NGO' || userType === 'admin_ngo' || userType === 'assistant_ngo';
 }
 
-/** /seeker/opportunities/:id (not form/email/subroutes) → /ngo/opportunities/:id */
+/**
+ * NGO accounts viewing a seeker opportunity detail are sent to the NGO mirror URL.
+ * Supports legacy `/seeker/opportunities/:id` and pretty
+ * `/seeker/opportunities/:org/:slug--id` paths (not form/email/list subroutes).
+ */
 function ngoOpportunityRedirectPath(pathname: string | null): string | null {
   if (!pathname) return null;
-  const match = pathname.match(/^\/seeker\/opportunities\/([^/]+)\/?$/);
-  if (!match) return null;
-  const id = match[1];
-  if (!id || id === 'navigate' || id === 'applications' || id === 'alerts' || id === 'external') {
-    return null;
+  const reserved = new Set(['navigate', 'applications', 'alerts', 'external']);
+
+  const pretty = pathname.match(/^\/seeker\/opportunities\/([^/]+)\/([^/]+)\/?$/);
+  if (pretty) {
+    const [, organization, slug] = pretty;
+    if (!reserved.has(organization)) {
+      return `/ngo/opportunities/${organization}/${slug}`;
+    }
   }
+
+  const legacy = pathname.match(/^\/seeker\/opportunities\/([^/]+)\/?$/);
+  if (!legacy) return null;
+  const id = legacy[1];
+  if (!id || reserved.has(id)) return null;
   return `/ngo/opportunities/${id}`;
 }
 
