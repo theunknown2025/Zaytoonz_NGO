@@ -1231,56 +1231,68 @@ export default function ScraperPage() {
               <label className="block text-sm font-medium text-gray-700 mt-6 mb-2">
                 Attribute to NGO
               </label>
-              <p className="text-xs text-gray-500 mb-2">
-                Search and select the organization. Extracted listings use this NGO on the public seeker page and on the NGO&apos;s public profile.
-              </p>
-              <input
-                type="search"
-                value={extractNgoSearch}
-                onChange={(e) => setExtractNgoSearch(e.target.value)}
-                disabled={isExtracting}
-                placeholder="Type to filter NGOs…"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
-              />
-              {selectedExtractNgo && (
-                <div className="mt-2 flex items-center justify-between gap-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm">
-                  <span className="text-blue-900 font-medium truncate" title={selectedExtractNgo.name}>
-                    {selectedExtractNgo.name}
-                  </span>
-                  <button
-                    type="button"
+              {selectedExtractNgo ? (
+                <>
+                  <p className="text-xs text-gray-500 mb-2">
+                    Extracted listings use this NGO on the public seeker page and on the NGO&apos;s public profile.
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm">
+                    <span className="text-blue-900 font-medium truncate" title={selectedExtractNgo.name}>
+                      {selectedExtractNgo.name}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isExtracting}
+                      onClick={() => {
+                        setSelectedExtractNgo(null);
+                        setExtractNgoSearch('');
+                      }}
+                      className="text-blue-700 hover:text-blue-900 shrink-0 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-gray-500 mb-2">
+                    Search and select the organization. Extracted listings use this NGO on the public seeker page and on the NGO&apos;s public profile.
+                  </p>
+                  <input
+                    type="search"
+                    value={extractNgoSearch}
+                    onChange={(e) => setExtractNgoSearch(e.target.value)}
                     disabled={isExtracting}
-                    onClick={() => setSelectedExtractNgo(null)}
-                    className="text-blue-700 hover:text-blue-900 shrink-0 disabled:opacity-50"
-                  >
-                    Clear
-                  </button>
-                </div>
+                    placeholder="Type to filter NGOs…"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
+                  />
+                  <div className="mt-2 border border-gray-200 rounded-lg max-h-40 overflow-y-auto bg-white">
+                    {extractNgoLoading ? (
+                      <div className="p-4 text-sm text-gray-500 text-center">Loading NGOs…</div>
+                    ) : filteredExtractNgos.length === 0 ? (
+                      <div className="p-4 text-sm text-gray-500 text-center">No NGOs match your search.</div>
+                    ) : (
+                      <ul className="divide-y divide-gray-100">
+                        {filteredExtractNgos.map((n) => (
+                          <li key={n.id}>
+                            <button
+                              type="button"
+                              disabled={isExtracting}
+                              onClick={() => {
+                                setSelectedExtractNgo({ id: n.id, name: n.name });
+                                setExtractNgoSearch('');
+                              }}
+                              className="w-full text-left px-3 py-2.5 text-sm text-gray-800 hover:bg-blue-50 disabled:opacity-50"
+                            >
+                              {n.name}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
               )}
-              <div className="mt-2 border border-gray-200 rounded-lg max-h-40 overflow-y-auto bg-white">
-                {extractNgoLoading ? (
-                  <div className="p-4 text-sm text-gray-500 text-center">Loading NGOs…</div>
-                ) : filteredExtractNgos.length === 0 ? (
-                  <div className="p-4 text-sm text-gray-500 text-center">No NGOs match your search.</div>
-                ) : (
-                  <ul className="divide-y divide-gray-100">
-                    {filteredExtractNgos.map((n) => (
-                      <li key={n.id}>
-                        <button
-                          type="button"
-                          disabled={isExtracting}
-                          onClick={() => setSelectedExtractNgo({ id: n.id, name: n.name })}
-                          className={`w-full text-left px-3 py-2.5 text-sm hover:bg-blue-50 disabled:opacity-50 ${
-                            selectedExtractNgo?.id === n.id ? 'bg-blue-50 font-medium text-blue-900' : 'text-gray-800'
-                          }`}
-                        >
-                          {n.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
               
               <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <p className="text-sm text-blue-800">

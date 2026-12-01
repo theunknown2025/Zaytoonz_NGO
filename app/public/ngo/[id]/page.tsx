@@ -31,6 +31,7 @@ interface NGOProfile {
   banner_url?: string;
   logo_url?: string;
   mission_statement?: string;
+  show_contact_info?: boolean;
   additional_info?: Array<{
     id?: string;
     title: string;
@@ -180,6 +181,10 @@ export default function PublicNGOProfilePage() {
   }
 
   const { profile, opportunities, stats } = data;
+  const showContact = profile.show_contact_info !== false;
+  const publicAdditionalInfo = (profile.additional_info || []).filter(
+    (info) => showContact || info.type !== 'email'
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -258,7 +263,7 @@ export default function PublicNGOProfilePage() {
                   </div>
                 )}
               </div>
-              {profile.email && (
+              {showContact && profile.email && (
                 <div className="flex items-center text-gray-700">
                   <EnvelopeIcon className="h-5 w-5 mr-2 text-[#556B2F]" />
                   <a 
@@ -358,14 +363,14 @@ export default function PublicNGOProfilePage() {
           )}
 
           {/* Additional Information Section */}
-          {profile.additional_info && profile.additional_info.length > 0 && (
+          {publicAdditionalInfo.length > 0 && (
             <div className="px-8 py-8 border-b border-gray-200">
               <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center">
                 <LinkIcon className="h-6 w-6 mr-2 text-[#556B2F]" />
                 Additional Information
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {profile.additional_info.map((info, index) => (
+                {publicAdditionalInfo.map((info, index) => (
                   <div 
                     key={info.id || index}
                     className="p-4 border border-gray-200 rounded-lg hover:border-[#6B8E23] hover:shadow-md transition-all"
@@ -397,6 +402,7 @@ export default function PublicNGOProfilePage() {
           )}
 
           {/* Legal Representative Section */}
+          {showContact && (
           <div className="px-8 py-8 border-b border-gray-200">
             <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center">
               <UserIcon className="h-6 w-6 mr-2 text-[#556B2F]" />
@@ -443,6 +449,7 @@ export default function PublicNGOProfilePage() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Documents Section */}
           {profile.documents && profile.documents.length > 0 && (

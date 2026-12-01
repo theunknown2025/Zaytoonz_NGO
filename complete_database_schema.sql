@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS public.ngo_profile (
     legal_rep_email text NOT NULL,
     legal_rep_phone text NOT NULL,
     legal_rep_function text NOT NULL,
+    show_contact_info boolean NOT NULL DEFAULT true,
     profile_image_url text,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
@@ -265,6 +266,7 @@ COMMENT ON COLUMN public.ngo_profile.approval_status IS 'Approval status: pendin
 COMMENT ON COLUMN public.ngo_profile.admin_notes IS 'Admin notes about the approval decision';
 COMMENT ON COLUMN public.ngo_profile.approved_at IS 'Timestamp when the NGO was approved';
 COMMENT ON COLUMN public.ngo_profile.approved_by IS 'Admin user ID who approved the NGO';
+COMMENT ON COLUMN public.ngo_profile.show_contact_info IS 'When true, the organization email and legal representative contact details are shown on the public profile';
 
 -- Forms Templates table (depends on: users)
 CREATE TABLE IF NOT EXISTS public.forms_templates (

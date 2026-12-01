@@ -27,6 +27,7 @@ import {
   saveDocuments, 
   uploadFile,
   getNGOProfile,
+  updateNGOContactVisibility,
   NGOProfile as NGOProfileType,
   AdditionalInfo,
   Document as DocumentType
@@ -79,6 +80,9 @@ const Profile: React.FC<ProfileProps> = ({ currentUser }) => {
     progress: number;
     error: string | null;
   }>({ uploading: false, progress: 0, error: null });
+  const [showContactInfo, setShowContactInfo] = useState(true);
+  const [contactToggleSaving, setContactToggleSaving] = useState(false);
+  const [contactVisibilityMessage, setContactVisibilityMessage] = useState<string | null>(null);
   
   // Add form state for user details
   const [formData, setFormData] = useState({
@@ -120,6 +124,7 @@ const Profile: React.FC<ProfileProps> = ({ currentUser }) => {
           legalRepFunction: profile.legal_rep_function || "",
           missionStatement: profile.mission_statement || ""
         });
+        setShowContactInfo(profile.show_contact_info !== false);
         
         // Set additional info if available
         if (profile.additional_info && profile.additional_info.length > 0) {
@@ -431,6 +436,35 @@ const Profile: React.FC<ProfileProps> = ({ currentUser }) => {
     }
   };
 
+  const handleToggleContactVisibility = async () => {
+    const next = !showContactInfo;
+    setShowContactInfo(next);
+    setProfileData((prev) => (prev ? { ...prev, show_contact_info: next } : prev));
+    setContactVisibilityMessage(null);
+
+    if (!profileData?.id) {
+      setContactVisibilityMessage('Save your profile to apply this on the public page.');
+      return;
+    }
+
+    setContactToggleSaving(true);
+    const { error } = await updateNGOContactVisibility(profileData.id, next);
+    setContactToggleSaving(false);
+
+    if (error) {
+      setShowContactInfo(!next);
+      setProfileData((prev) => (prev ? { ...prev, show_contact_info: !next } : prev));
+      setContactVisibilityMessage('Could not update this setting. Try again.');
+      return;
+    }
+
+    setContactVisibilityMessage(
+      next
+        ? 'Contact information is visible on your public page.'
+        : 'Contact information is hidden on your public page.'
+    );
+  };
+
   const handleSaveAllData = async () => {
     if (!currentUser?.id) {
       setSaveStatus({
@@ -470,7 +504,8 @@ const Profile: React.FC<ProfileProps> = ({ currentUser }) => {
         profile_image_url: profileData?.profile_image_url,
         banner_url: profileData?.banner_url,
         logo_url: profileData?.logo_url,
-        mission_statement: formData.missionStatement
+        mission_statement: formData.missionStatement,
+        show_contact_info: showContactInfo
       };
       
       // Save profile data
@@ -540,13 +575,55 @@ const Profile: React.FC<ProfileProps> = ({ currentUser }) => {
             Edit Profile
           </button>
         </div>
-        <NGOPreview profileData={profileData} isLoading={false} />
+        <NGOPreview
+          profileData={{ ...profileData, show_contact_info: showContactInfo }}
+          isLoading={false}
+        />
       </div>
     );
   }
 
   return (
     <div className="container mx-auto p-6">
+      <div className="mb-6 bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="px-6 py-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="min-w-0">
+            <h3 className="text-lg font-semibold text-gray-800 flex items-center">
+              <EnvelopeIcon className="h-5 w-5 mr-2 text-[#556B2F]" />
+              Public contact information
+            </h3>
+            <p className="mt-1 text-sm text-gray-600">
+              Choose whether your organization email and legal representative details appear on your public profile.
+            </p>
+            {contactVisibilityMessage && (
+              <p className="mt-2 text-sm text-[#556B2F]">{contactVisibilityMessage}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-sm font-medium text-gray-700">
+              {showContactInfo ? 'Shown' : 'Hidden'}
+            </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showContactInfo}
+            aria-label="Show contact information on the public page"
+            disabled={contactToggleSaving}
+            onClick={handleToggleContactVisibility}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+              showContactInfo ? 'bg-[#556B2F]' : 'bg-gray-300'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                showContactInfo ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+          </div>
+        </div>
+      </div>
+
       {/* General Information */}
       <div className="mb-10 bg-white rounded-xl shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-[#556B2F]/5 to-[#6B8E23]/5 flex justify-between items-center">

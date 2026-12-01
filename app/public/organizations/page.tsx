@@ -19,6 +19,7 @@ interface NGO {
   id: string;
   name: string;
   email: string;
+  show_contact_info?: boolean;
   logo_url?: string;
   profile_image_url?: string;
   jobs_count: number;
@@ -607,10 +608,12 @@ function OrganizationRow({ ngo }: { ngo: NGO }) {
             </h3>
 
             {/* Email */}
+            {ngo.show_contact_info !== false && ngo.email && (
             <div className="flex items-center gap-1.5 text-sm text-olive-600 mb-2">
               <EnvelopeIcon className="w-4 h-4 flex-shrink-0" />
               <span className="truncate">{ngo.email}</span>
             </div>
+            )}
 
             {/* Opportunity Counts */}
             <div className="flex items-center gap-3 text-sm text-olive-600 flex-wrap">

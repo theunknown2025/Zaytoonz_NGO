@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/app/lib/supabase';
+import { redactPublicContact } from '@/app/lib/ngoContactVisibility';
 
 export async function GET(
   request: NextRequest,
@@ -93,7 +94,7 @@ export async function GET(
     const trainingsCount = allPublicOpportunities.filter((o: any) => o.type === 'training').length;
 
     return NextResponse.json({
-      profile: ngoProfile,
+      profile: redactPublicContact(ngoProfile),
       opportunities: allPublicOpportunities,
       stats: {
         jobs_count: jobsCount,

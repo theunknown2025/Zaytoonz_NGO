@@ -33,6 +33,8 @@ const NGOPreview: React.FC<NGOPreviewProps> = ({ profileData, isLoading }) => {
     );
   }
 
+  const showContact = profileData?.show_contact_info !== false;
+
   if (!profileData) {
     return (
       <div className="text-center py-12 text-gray-500">
@@ -116,7 +118,7 @@ const NGOPreview: React.FC<NGOPreviewProps> = ({ profileData, isLoading }) => {
                 </div>
               )}
             </div>
-            {profileData.email && (
+            {showContact && profileData.email && (
               <div className="flex items-center text-gray-700">
                 <EnvelopeIcon className="h-5 w-5 mr-2 text-[#556B2F]" />
                 <a 
@@ -149,15 +151,21 @@ const NGOPreview: React.FC<NGOPreviewProps> = ({ profileData, isLoading }) => {
           </div>
         )}
 
+        {!showContact && (
+          <div className="px-8 py-3 bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
+            Contact information is hidden on your public page.
+          </div>
+        )}
+
         {/* Additional Information Section */}
-        {profileData.additional_info && profileData.additional_info.length > 0 && (
+        {profileData.additional_info && profileData.additional_info.filter((info) => showContact || info.type !== 'email').length > 0 && (
           <div className="px-8 py-8 border-b border-gray-200">
             <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center">
               <LinkIcon className="h-6 w-6 mr-2 text-[#556B2F]" />
               Additional Information
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {profileData.additional_info.map((info, index) => (
+              {profileData.additional_info.filter((info) => showContact || info.type !== 'email').map((info, index) => (
                 <div 
                   key={info.id || index}
                   className="p-4 border border-gray-200 rounded-lg hover:border-[#6B8E23] hover:shadow-md transition-all"
@@ -189,6 +197,7 @@ const NGOPreview: React.FC<NGOPreviewProps> = ({ profileData, isLoading }) => {
         )}
 
         {/* Legal Representative Section */}
+        {showContact && (
         <div className="px-8 py-8 border-b border-gray-200">
           <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center">
             <UserIcon className="h-6 w-6 mr-2 text-[#556B2F]" />
@@ -235,6 +244,7 @@ const NGOPreview: React.FC<NGOPreviewProps> = ({ profileData, isLoading }) => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Documents Section */}
         {profileData.documents && profileData.documents.length > 0 && (

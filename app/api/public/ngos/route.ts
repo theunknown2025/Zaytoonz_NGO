@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/app/lib/supabase';
+import { redactPublicContact } from '@/app/lib/ngoContactVisibility';
 
 type TypeCounts = { job: number; funding: number; training: number };
 
@@ -22,10 +23,10 @@ function sanitizeForIlike(raw: string): string {
     .slice(0, 200);
 }
 
-/** PostgREST `or()` ilike on name and email; values quoted so `.` in emails does not break parsing. */
+/** PostgREST `or()` ilike on name, and on email only when the NGO shows contact publicly. */
 function orIlikeNameOrEmail(safe: string): string {
   const pattern = `%${safe}%`.replace(/"/g, '""');
-  return `name.ilike."${pattern}",email.ilike."${pattern}"`;
+  return `name.ilike."${pattern}",and(show_contact_info.eq.true,email.ilike."${pattern}")`;
 }
 
 export async function GET(request: NextRequest) {
@@ -87,6 +88,7 @@ export async function GET(request: NextRequest) {
         id,
         name,
         email,
+        show_contact_info,
         year_created,
         profile_image_url,
         banner_url,
@@ -179,8 +181,10 @@ export async function GET(request: NextRequest) {
       const trainingsCount = pub.training + ext.training;
       const totalOpportunities = jobsCount + fundingsCount + trainingsCount;
 
+      const visible = redactPublicContact(ngo);
+
       return {
-        ...ngo,
+        ...visible,
         jobs_count: jobsCount,
         fundings_count: fundingsCount,
         trainings_count: trainingsCount,

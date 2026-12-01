@@ -11,6 +11,8 @@ export interface NGOProfile {
   legal_rep_email: string;
   legal_rep_phone: string;
   legal_rep_function: string;
+  /** When false, email and legal representative details are hidden on the public profile. */
+  show_contact_info?: boolean;
   profile_image_url?: string;
   banner_url?: string;
   logo_url?: string;
@@ -90,6 +92,7 @@ export async function saveNGOProfile(profileData: NGOProfile) {
           legal_rep_email: profileData.legal_rep_email,
           legal_rep_phone: profileData.legal_rep_phone,
           legal_rep_function: profileData.legal_rep_function,
+          show_contact_info: profileData.show_contact_info !== false,
           profile_image_url: profileData.profile_image_url,
           banner_url: profileData.banner_url,
           logo_url: profileData.logo_url,
@@ -110,6 +113,7 @@ export async function saveNGOProfile(profileData: NGOProfile) {
           legal_rep_email: profileData.legal_rep_email,
           legal_rep_phone: profileData.legal_rep_phone,
           legal_rep_function: profileData.legal_rep_function,
+          show_contact_info: profileData.show_contact_info !== false,
           profile_image_url: profileData.profile_image_url,
           banner_url: profileData.banner_url,
           logo_url: profileData.logo_url,
@@ -128,6 +132,35 @@ export async function saveNGOProfile(profileData: NGOProfile) {
   } catch (error: any) {
     console.error('Error in saveNGOProfile:', error);
     return { profile: null, error: error.message };
+  }
+}
+
+/**
+ * Updates only whether contact details are shown on the public profile.
+ */
+export async function updateNGOContactVisibility(profileId: string, showContactInfo: boolean) {
+  try {
+    if (!isValidUUID(profileId)) {
+      return { success: false, error: "Invalid profile ID format. Must be a valid UUID." };
+    }
+
+    const { error } = await supabase
+      .from('ngo_profile')
+      .update({
+        show_contact_info: showContactInfo,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', profileId);
+
+    if (error) {
+      console.error('Error updating contact visibility:', error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, error: null };
+  } catch (error: any) {
+    console.error('Error in updateNGOContactVisibility:', error);
+    return { success: false, error: error.message };
   }
 }
 
