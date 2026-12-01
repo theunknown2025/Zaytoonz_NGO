@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useMemo, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { 
   BriefcaseIcon, 
@@ -32,7 +32,8 @@ import {
   AdjustmentsHorizontalIcon,
   ArrowPathIcon,
   GlobeAltIcon,
-  SparklesIcon
+  SparklesIcon,
+  ArrowTopRightOnSquareIcon
 } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid';
 import { getOpportunities, searchOpportunities, type Opportunity } from '@/app/lib/opportunities';
@@ -216,7 +217,6 @@ function categoryFromSearchParam(value: string | null): string {
 
 function OpportunitiesPageContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const { user } = useAuth();
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [filteredOpportunities, setFilteredOpportunities] = useState<Opportunity[]>([]);
@@ -541,19 +541,12 @@ function OpportunitiesPageContent() {
     filterOpportunities();
   };
 
-  const handleOpportunityClick = (opportunity: {
-    id: string;
-    title?: string;
-    organization?: string;
-  }) => {
-    router.push(
-      buildOpportunityPath({
-        id: opportunity.id,
-        title: opportunity.title,
-        organization: opportunity.organization,
-      })
-    );
-  };
+  const opportunityHref = (opportunity: Opportunity, organizationLabel?: string) =>
+    buildOpportunityPath({
+      id: opportunity.id,
+      title: opportunity.title,
+      organization: organizationLabel ?? opportunity.organization,
+    });
 
   const toggleSaveOpportunity = (opportunityId: string, event: React.MouseEvent) => {
     event.stopPropagation(); // Prevent navigation when clicking save button
@@ -589,11 +582,11 @@ function OpportunitiesPageContent() {
     const categoryColor = getCategoryColor(opportunity.category);
     const country = displayOpportunityCountry(opportunity.location);
     const organization = canonicalOrganizationName(opportunity, organizationCanonicalMap);
+    const href = opportunityHref(opportunity, organization ?? opportunity.organization);
 
     return (
       <div 
-        className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30 transform hover:scale-[1.02] opportunity-card"
-        onClick={() => handleOpportunityClick(opportunity)}
+        className="relative bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30 transform hover:scale-[1.02] opportunity-card"
       >
         {/* Header */}
         <div className="flex items-start justify-between mb-4">
@@ -613,27 +606,45 @@ function OpportunitiesPageContent() {
             
             <div>
               <h3 className="text-lg font-semibold text-olive-800 mb-1 line-clamp-2">
-                {opportunity.title}
+                <Link
+                  href={href}
+                  className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive-600 rounded-sm"
+                >
+                  {opportunity.title}
+                </Link>
               </h3>
               <p className="text-sm text-olive-600">{organization ?? opportunity.organization}</p>
             </div>
           </div>
           
-          <button
-            onClick={(e) => toggleSaveOpportunity(opportunity.id, e)}
-            aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'}
-            className={`p-2 rounded-full transition-all duration-200 ${
-              isSaved 
-                ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' 
-                : 'bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-rose-500'
-            }`}
-          >
+          <div className="relative z-10 flex items-center shrink-0">
+            <Link
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${opportunity.title} in a new tab`}
+              title="Open in new tab"
+              className="p-2 rounded-full bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-olive-700 transition-all duration-200"
+            >
+              <ArrowTopRightOnSquareIcon className="w-5 h-5" />
+            </Link>
+            <button
+              type="button"
+              onClick={(e) => toggleSaveOpportunity(opportunity.id, e)}
+              aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'}
+              className={`p-2 rounded-full transition-all duration-200 ${
+                isSaved 
+                  ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' 
+                  : 'bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-rose-500'
+              }`}
+            >
             {isSaved ? (
               <HeartSolidIcon className="w-5 h-5" />
             ) : (
               <HeartIcon className="w-5 h-5" />
             )}
-          </button>
+            </button>
+          </div>
         </div>
 
         {/* Category */}
@@ -729,11 +740,11 @@ function OpportunitiesPageContent() {
     const categoryColor = getCategoryColor(opportunity.category);
     const country = displayOpportunityCountry(opportunity.location);
     const organization = canonicalOrganizationName(opportunity, organizationCanonicalMap);
+    const href = opportunityHref(opportunity, organization ?? opportunity.organization);
 
     return (
       <div 
-        className="bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30"
-        onClick={() => handleOpportunityClick(opportunity)}
+        className="relative bg-white rounded-lg shadow-sm hover:shadow-md transition-all duration-200 border border-olive-100 p-6 cursor-pointer hover:bg-olive-50/30"
       >
         <div className="flex items-center justify-between">
           {/* Left Section - Main Info */}
@@ -774,7 +785,12 @@ function OpportunitiesPageContent() {
               </div>
 
               <h3 className="text-lg font-semibold text-olive-800 mb-1 truncate">
-                {opportunity.title}
+                <Link
+                  href={href}
+                  className="after:absolute after:inset-0 after:rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-olive-600 rounded-sm"
+                >
+                  {opportunity.title}
+                </Link>
               </h3>
 
               <div className="flex items-center gap-4 text-sm text-olive-600 mb-2">
@@ -842,22 +858,34 @@ function OpportunitiesPageContent() {
               )}
             </div>
 
-            {/* Save Button */}
-            <button
-              onClick={(e) => toggleSaveOpportunity(opportunity.id, e)}
-              aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'}
-              className={`p-2 rounded-full transition-all duration-200 ${
-                isSaved 
-                  ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' 
-                  : 'bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-rose-500'
-              }`}
-            >
+            <div className="relative z-10 flex items-center gap-1">
+              <Link
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${opportunity.title} in a new tab`}
+                title="Open in new tab"
+                className="p-2 rounded-full bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-olive-700 transition-all duration-200"
+              >
+                <ArrowTopRightOnSquareIcon className="w-5 h-5" />
+              </Link>
+              <button
+                type="button"
+                onClick={(e) => toggleSaveOpportunity(opportunity.id, e)}
+                aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'}
+                className={`p-2 rounded-full transition-all duration-200 ${
+                  isSaved 
+                    ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' 
+                    : 'bg-olive-50 text-olive-400 hover:bg-olive-100 hover:text-rose-500'
+                }`}
+              >
               {isSaved ? (
                 <HeartSolidIcon className="w-5 h-5" />
               ) : (
                 <HeartIcon className="w-5 h-5" />
               )}
-            </button>
+              </button>
+            </div>
 
             {/* Posted Date */}
             <div className="text-xs text-olive-500 text-right min-w-0">

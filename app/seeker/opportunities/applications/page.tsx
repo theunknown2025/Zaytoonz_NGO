@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { BellIcon, ClockIcon, CheckCircleIcon, XCircleIcon, BriefcaseIcon, BanknotesIcon, AcademicCapIcon, ExclamationTriangleIcon, ClipboardDocumentListIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { AuthService } from '@/app/lib/auth';
 import { useRouter } from 'next/navigation';
+import { buildOpportunityPath } from '@/app/lib/opportunityPaths';
 import ApplicationProcessPanel from '@/app/components/ApplicationProcessPanel';
 
 // Type definitions
@@ -726,12 +728,15 @@ export default function ApplicationsPage() {
                       </p>
                     </div>
                     <div className="flex gap-2">
-                      <button
-                        onClick={() => router.push(`/seeker/opportunities/${application.opportunity_id}`)}
+                      <Link
+                        href={buildOpportunityPath({
+                          id: application.opportunity_id,
+                          title: application.opportunity_description?.title || application.opportunities.title,
+                        })}
                         className="px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors text-sm font-medium"
                       >
                         {application.status.toLowerCase() === 'draft' ? 'Continue application' : 'View Opportunity'}
-                      </button>
+                      </Link>
                       <button
                         onClick={() => handleViewApplication(application)}
                         className="px-4 py-2 bg-olive-dark text-white rounded-md hover:bg-olive-medium transition-colors text-sm font-medium"
