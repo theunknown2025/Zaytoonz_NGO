@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/app/lib/supabase';
 import { redactPublicContact } from '@/app/lib/ngoContactVisibility';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -103,7 +106,7 @@ export async function GET(
         total_opportunities: allPublicOpportunities.length
       },
       error: null
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error: any) {
     console.error('Error in GET /api/public/ngos/[id]:', error);
     return NextResponse.json(

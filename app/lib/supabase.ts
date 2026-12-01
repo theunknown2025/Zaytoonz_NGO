@@ -27,8 +27,15 @@ const safeSupabaseKey = supabaseAnonKey && !supabaseAnonKey.includes('your_')
   ? supabaseAnonKey 
   : 'placeholder-key';
 
+// Next.js caches fetch() in production. Public profile reads must stay live so a
+// contact-visibility change is not stuck on the first response.
+const uncachedFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...(init ?? {}), cache: 'no-store' });
+
 // Create a singleton Supabase client
-export const supabase = createClient(safeSupabaseUrl, safeSupabaseKey);
+export const supabase = createClient(safeSupabaseUrl, safeSupabaseKey, {
+  global: { fetch: uncachedFetch },
+});
 
 // Function to check if email already exists
 export async function isEmailRegistered(email: string): Promise<boolean> {

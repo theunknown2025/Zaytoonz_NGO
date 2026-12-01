@@ -68,7 +68,7 @@ export default function OrganizationsPage() {
       try {
         setLoading(true);
         setError(null);
-        const response = await fetch(`/api/public/ngos?limit=${PAGE_SIZE}&offset=0`);
+        const response = await fetch(`/api/public/ngos?limit=${PAGE_SIZE}&offset=0`, { cache: 'no-store' });
         const data = await response.json();
 
         if (data.error) {
@@ -111,7 +111,8 @@ export default function OrganizationsPage() {
         setSearchLoading(true);
         setError(null);
         const response = await fetch(
-          `/api/public/ngos?limit=${PAGE_SIZE}&offset=0&q=${encodeURIComponent(q)}`
+          `/api/public/ngos?limit=${PAGE_SIZE}&offset=0&q=${encodeURIComponent(q)}`,
+          { cache: 'no-store' }
         );
         const data = await response.json();
 
@@ -162,7 +163,7 @@ export default function OrganizationsPage() {
         ? `/api/public/ngos?limit=${PAGE_SIZE}&offset=${offset}&q=${encodeURIComponent(q)}`
         : `/api/public/ngos?limit=${PAGE_SIZE}&offset=${offset}`;
 
-      const response = await fetch(url);
+      const response = await fetch(url, { cache: 'no-store' });
       const data = await response.json();
 
       if (data.error) {

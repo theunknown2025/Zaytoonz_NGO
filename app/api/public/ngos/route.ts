@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/app/lib/supabase';
 import { redactPublicContact } from '@/app/lib/ngoContactVisibility';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 type TypeCounts = { job: number; funding: number; training: number };
 
 function emptyCounts(): TypeCounts {
@@ -206,7 +209,7 @@ export async function GET(request: NextRequest) {
       error: null,
       has_more: maxRows !== undefined ? hasMore : false,
       total_approved: totalApproved
-    });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error: any) {
     console.error('Error in GET /api/public/ngos:', error);
     return NextResponse.json(

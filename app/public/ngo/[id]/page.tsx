@@ -75,7 +75,7 @@ export default function PublicNGOProfilePage() {
     const fetchNGOData = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/public/ngos/${ngoId}`);
+        const response = await fetch(`/api/public/ngos/${ngoId}`, { cache: 'no-store' });
         const result = await response.json();
 
         if (result.error) {
