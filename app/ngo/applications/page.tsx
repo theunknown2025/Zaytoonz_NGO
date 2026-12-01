@@ -23,6 +23,7 @@ import {
 import DataExtractor from './components/DataExtractor';
 import ApplicationEvaluation from './components/ApplicationEvaluation';
 import CvPreviewModal from './components/CvPreviewModal';
+import PdfCvPreviewModal from './components/PdfCvPreviewModal';
 import { useAuth } from '@/app/lib/auth';
 import { toast } from 'react-hot-toast';
 import ApplicationProcessPanel from '@/app/components/ApplicationProcessPanel';
@@ -53,6 +54,8 @@ interface Application {
   application_data: any;
   selected_cv_id?: string | null;
   selected_cv_name?: string | null;
+  uploaded_cv_id?: string | null;
+  uploaded_cv_name?: string | null;
   status: string;
   submitted_at: string;
   updated_at: string;
@@ -87,6 +90,24 @@ interface OpportunityWithApplications {
   qualification_groups: QualificationGroupRow[];
 }
 
+function attachedCv(application: Application) {
+  if (application.uploaded_cv_id) {
+    return {
+      kind: 'pdf' as const,
+      id: application.uploaded_cv_id,
+      name: application.uploaded_cv_name || null,
+    };
+  }
+  if (application.selected_cv_id) {
+    return {
+      kind: 'maker' as const,
+      id: application.selected_cv_id,
+      name: application.selected_cv_name || null,
+    };
+  }
+  return null;
+}
+
 export default function ApplicationsPage() {
   const [opportunities, setOpportunities] = useState<OpportunityWithApplications[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,7 +120,7 @@ export default function ApplicationsPage() {
   const [extractorOpen, setExtractorOpen] = useState(false);
   const [selectedOpportunityForExtract, setSelectedOpportunityForExtract] = useState<OpportunityWithApplications | null>(null);
   const [publishingOpportunities, setPublishingOpportunities] = useState<Set<string>>(new Set());
-  const [cvPreview, setCvPreview] = useState<{ id: string; name: string | null } | null>(null);
+  const [cvPreview, setCvPreview] = useState<{ kind: 'maker' | 'pdf'; id: string; name: string | null } | null>(null);
   
   const { user: authUser } = useAuth();
 
@@ -210,8 +231,8 @@ export default function ApplicationsPage() {
 
   const handleDownloadSelectedCvs = async (opportunity: OpportunityWithApplications) => {
     const selected = opportunity.applications.filter((app) => selectedApplications.has(app.id));
-    const withCv = selected.filter((app) => app.selected_cv_id);
-    const withoutCv = selected.filter((app) => !app.selected_cv_id);
+    const withCv = selected.filter((app) => app.selected_cv_id || app.uploaded_cv_id);
+    const withoutCv = selected.filter((app) => !app.selected_cv_id && !app.uploaded_cv_id);
 
     if (withCv.length === 0) {
       toast.error('None of the selected candidates included a CV');
@@ -220,8 +241,9 @@ export default function ApplicationsPage() {
 
     const items = withCv.map((app) => ({
       applicationId: app.id,
-      cvId: app.selected_cv_id as string,
-      candidateName: app.seeker_profile?.full_name || app.selected_cv_name || 'Candidate',
+      cvId: (app.uploaded_cv_id || app.selected_cv_id) as string,
+      candidateName: app.seeker_profile?.full_name || app.uploaded_cv_name || app.selected_cv_name || 'Candidate',
+      source: app.uploaded_cv_id ? 'pdf' as const : 'maker' as const,
     }));
 
     setCvExport({ done: 0, total: items.length, finished: false, generated: 0, failed: [] });
@@ -860,6 +882,7 @@ export default function ApplicationsPage() {
                     {filteredApps.map((application) => {
                       const isAppExpanded = expandedApplications.has(application.id);
                       const profile = application.seeker_profile;
+                      const cv = attachedCv(application);
 
                       return (
                         <div key={application.id} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -911,13 +934,10 @@ export default function ApplicationsPage() {
                                       </span>
                                     );
                                   })()}
-                                  {application.selected_cv_id && (
+                                  {cv && (
                                     <button
                                       type="button"
-                                      onClick={() => setCvPreview({
-                                        id: application.selected_cv_id as string,
-                                        name: application.selected_cv_name || null,
-                                      })}
+                                      onClick={() => setCvPreview(cv)}
                                       className="px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800 flex items-center hover:bg-blue-200"
                                     >
                                       <DocumentTextIcon className="w-3 h-3 mr-1" />
@@ -1005,16 +1025,13 @@ export default function ApplicationsPage() {
                                   <DocumentTextIcon className="w-5 h-5 mr-2" />
                                   Curriculum Vitae (CV)
                                 </h5>
-                                {application.selected_cv_id ? (
+                                {cv ? (
                                   <button
                                     type="button"
-                                    onClick={() => setCvPreview({
-                                      id: application.selected_cv_id as string,
-                                      name: application.selected_cv_name || null,
-                                    })}
+                                    onClick={() => setCvPreview(cv)}
                                     className="inline-flex items-center rounded-lg bg-[#556B2F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#465924]"
                                   >
-                                    View CV{application.selected_cv_name ? `: ${application.selected_cv_name}` : ''}
+                                    View CV{cv.name ? `: ${cv.name}` : ''}
                                   </button>
                                 ) : (
                                   <p className="text-sm text-gray-500">No CV was included with this application.</p>
@@ -1085,9 +1102,16 @@ export default function ApplicationsPage() {
           opportunity={selectedOpportunityForExtract}
         />
       )}
-      {cvPreview && (
+      {cvPreview?.kind === 'maker' && (
         <CvPreviewModal
           cvId={cvPreview.id}
+          cvName={cvPreview.name}
+          onClose={() => setCvPreview(null)}
+        />
+      )}
+      {cvPreview?.kind === 'pdf' && (
+        <PdfCvPreviewModal
+          uploadedCvId={cvPreview.id}
           cvName={cvPreview.name}
           onClose={() => setCvPreview(null)}
         />

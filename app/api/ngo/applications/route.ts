@@ -153,6 +153,8 @@ export async function GET(request: NextRequest) {
         application_data,
         selected_cv_id,
         selected_cv_name,
+        uploaded_cv_id,
+        uploaded_cv_name,
         status,
         submitted_at,
         updated_at,

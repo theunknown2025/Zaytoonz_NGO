@@ -11,6 +11,7 @@ export interface CvExportItem {
   applicationId: string;
   cvId: string;
   candidateName: string;
+  source?: 'maker' | 'pdf';
 }
 
 export interface CvExportResult {
@@ -96,7 +97,15 @@ export async function exportCandidateCvs(
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     try {
-      const blob = await renderCvToPdf(item.cvId);
+      const blob = item.source === 'pdf'
+        ? await fetch(`/api/uploaded-cvs/${item.cvId}/file`).then(async (response) => {
+            if (!response.ok) {
+              const data = await response.json().catch(() => ({}));
+              throw new Error(data.error || 'Failed to load uploaded CV');
+            }
+            return response.blob();
+          })
+        : await renderCvToPdf(item.cvId);
       let name = `${sanitizeFileName(item.candidateName)}_CV`;
       for (let n = 2; usedNames.has(name); n++) name = `${sanitizeFileName(item.candidateName)}_CV_${n}`;
       usedNames.add(name);

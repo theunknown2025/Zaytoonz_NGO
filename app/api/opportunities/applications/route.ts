@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = getSupabaseClient();
     const body = await request.json();
-    const { opportunityId, seekerUserId, formId, applicationData, selectedCVId, selectedCVName, notes, status } = body;
+    const { opportunityId, seekerUserId, formId, applicationData, selectedCVId, selectedCVName, uploadedCVId, uploadedCVName, notes, status } = body;
     const saveAsDraft = status === 'draft';
 
     if (!opportunityId || !seekerUserId || !formId) {
@@ -46,8 +46,10 @@ export async function POST(request: NextRequest) {
     const record = {
       form_id: formId,
       application_data: applicationData || {},
-      selected_cv_id: selectedCVId || null,
-      selected_cv_name: selectedCVName || null,
+      selected_cv_id: uploadedCVId ? null : selectedCVId || null,
+      selected_cv_name: uploadedCVId ? null : selectedCVName || null,
+      uploaded_cv_id: uploadedCVId || null,
+      uploaded_cv_name: uploadedCVId ? uploadedCVName || null : null,
       notes: notes || null,
       updated_at: now,
       ...(saveAsDraft
@@ -140,6 +142,8 @@ export async function GET(request: NextRequest) {
         notes,
         selected_cv_id,
         selected_cv_name,
+        uploaded_cv_id,
+        uploaded_cv_name,
         current_step_index,
         process_status,
         opportunities!inner(

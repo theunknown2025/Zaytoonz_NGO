@@ -34,7 +34,7 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const { applicationData, notes, selectedCVId, selectedCVName, status } = body;
+    const { applicationData, notes, selectedCVId, selectedCVName, uploadedCVId, uploadedCVName, status } = body;
 
     if (!applicationData) {
       return NextResponse.json(
@@ -79,8 +79,10 @@ export async function PUT(
       .update({
         application_data: applicationData,
         notes,
-        selected_cv_id: selectedCVId || null,
-        selected_cv_name: selectedCVName || null,
+        selected_cv_id: uploadedCVId ? null : selectedCVId || null,
+        selected_cv_name: uploadedCVId ? null : selectedCVName || null,
+        uploaded_cv_id: uploadedCVId || null,
+        uploaded_cv_name: uploadedCVId ? uploadedCVName || null : null,
         updated_at: now,
         ...(saveAsDraft
           ? { status: 'draft', process_status: 'draft' }

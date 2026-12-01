@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { CheckCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import type { Opportunity } from '@/app/lib/opportunities';
 import { useAuth } from '@/app/lib/auth';
-import { getCVs } from '@/app/seeker/tools/cv-maker/supabaseService';
+import { getCVs, getUploadedCVs, type UploadedCV } from '@/app/seeker/tools/cv-maker/supabaseService';
 
 type AnswerValue = string | string[];
 
 type SavedCv = { id: string; name: string };
+
+type CvKind = 'maker' | 'upload';
 
 type ExistingApplication = {
   id: string;
@@ -17,7 +19,15 @@ type ExistingApplication = {
   application_data?: Record<string, AnswerValue> | null;
   selected_cv_id?: string | null;
   selected_cv_name?: string | null;
+  uploaded_cv_id?: string | null;
+  uploaded_cv_name?: string | null;
 };
+
+function isPdfUpload(cv: UploadedCV) {
+  const mime = (cv.mime_type || '').toLowerCase();
+  const fileName = (cv.file_name || cv.name || '').toLowerCase();
+  return mime.includes('pdf') || fileName.endsWith('.pdf');
+}
 
 function formSections(form: Opportunity['applicationForm']) {
   const structure = form?.form_structure;
@@ -44,7 +54,9 @@ export default function SeekerApplicationForm({
   const [existing, setExisting] = useState<ExistingApplication | null>(null);
   const [loadingExisting, setLoadingExisting] = useState(true);
   const [savedCvs, setSavedCvs] = useState<SavedCv[]>([]);
+  const [uploadedPdfs, setUploadedPdfs] = useState<UploadedCV[]>([]);
   const [cvLoading, setCvLoading] = useState(false);
+  const [cvKind, setCvKind] = useState<CvKind | ''>('');
   const [selectedCvId, setSelectedCvId] = useState<string>('');
   const [skipCvConfirmed, setSkipCvConfirmed] = useState(false);
   const [showCvPrompt, setShowCvPrompt] = useState(false);
@@ -68,7 +80,12 @@ export default function SeekerApplicationForm({
         if (!match || cancelled) return;
         setExisting(match);
         setAnswers(match.application_data || {});
-        if (match.selected_cv_id) {
+        if (match.uploaded_cv_id) {
+          setCvKind('upload');
+          setSelectedCvId(match.uploaded_cv_id);
+          setSkipCvConfirmed(false);
+        } else if (match.selected_cv_id) {
+          setCvKind('maker');
           setSelectedCvId(match.selected_cv_id);
           setSkipCvConfirmed(false);
         }
@@ -88,9 +105,10 @@ export default function SeekerApplicationForm({
     let cancelled = false;
     (async () => {
       setCvLoading(true);
-      const { data, error } = await getCVs();
+      const [made, uploaded] = await Promise.all([getCVs(), getUploadedCVs()]);
       if (!cancelled) {
-        if (!error && data) setSavedCvs(data);
+        if (!made.error && made.data) setSavedCvs(made.data);
+        if (!uploaded.error && uploaded.data) setUploadedPdfs(uploaded.data.filter(isPdfUpload));
         setCvLoading(false);
       }
     })();
@@ -106,8 +124,16 @@ export default function SeekerApplicationForm({
     }
   };
 
-  const selectedCvName = savedCvs.find((cv) => cv.id === selectedCvId)?.name || existing?.selected_cv_name || null;
-  const hasCv = Boolean(selectedCvId);
+  const selectedMakerName =
+    savedCvs.find((cv) => cv.id === selectedCvId)?.name ||
+    (cvKind === 'maker' ? existing?.selected_cv_name : null) ||
+    null;
+  const selectedUploadName =
+    uploadedPdfs.find((cv) => cv.id === selectedCvId)?.name ||
+    (cvKind === 'upload' ? existing?.uploaded_cv_name : null) ||
+    null;
+  const hasCv = Boolean(selectedCvId && cvKind);
+  const hasAnyCv = savedCvs.length > 0 || uploadedPdfs.length > 0;
 
   const openCvPrompt = (intent: 'choice' | 'submit') => {
     setCvPromptIntent(intent);
@@ -159,8 +185,10 @@ export default function SeekerApplicationForm({
         seekerUserId: user.id,
         formId: opportunity.applicationForm.id,
         applicationData: answers,
-        selectedCVId: hasCv ? selectedCvId : null,
-        selectedCVName: hasCv ? selectedCvName : null,
+        selectedCVId: cvKind === 'maker' && hasCv ? selectedCvId : null,
+        selectedCVName: cvKind === 'maker' && hasCv ? selectedMakerName : null,
+        uploadedCVId: cvKind === 'upload' && hasCv ? selectedCvId : null,
+        uploadedCVName: cvKind === 'upload' && hasCv ? selectedUploadName : null,
         notes: mode === 'draft'
           ? `Draft saved for ${opportunity.title}`
           : `Application submitted for ${opportunity.title}`,
@@ -187,6 +215,7 @@ export default function SeekerApplicationForm({
   const confirmWithoutCv = () => {
     setSkipCvConfirmed(true);
     setSelectedCvId('');
+    setCvKind('');
     setShowCvPrompt(false);
     if (cvPromptIntent === 'submit') {
       void persist('submit', { allowMissingCv: true });
@@ -277,39 +306,80 @@ export default function SeekerApplicationForm({
           Add a CV <span className="text-red-500">*</span>
         </p>
         <p className="mt-1 text-xs text-olive-700">
-          Select one of your saved CVs to include with this application.
+          Include a CV you built in CV Maker, or an uploaded PDF.
         </p>
         <div className="mt-4">
           {cvLoading ? (
             <p className="text-sm text-olive-600">Loading your CVs…</p>
-          ) : savedCvs.length === 0 ? (
+          ) : !hasAnyCv ? (
             <p className="text-sm text-olive-700">
-              You have no saved CVs.{' '}
+              You have no CVs yet.{' '}
               <Link href="/seeker/tools/cv-maker" className="font-semibold underline">
-                Create one in CV Maker
+                Create one or upload a PDF in CV Maker
               </Link>
               .
             </p>
           ) : (
             <select
-              value={selectedCvId}
+              value={hasCv ? `${cvKind}:${selectedCvId}` : ''}
               onChange={(event) => {
-                setSelectedCvId(event.target.value);
-                if (event.target.value) setSkipCvConfirmed(false);
+                const value = event.target.value;
+                if (!value) {
+                  setCvKind('');
+                  setSelectedCvId('');
+                  return;
+                }
+                const separator = value.indexOf(':');
+                const nextKind = value.slice(0, separator) as CvKind;
+                const nextId = value.slice(separator + 1);
+                setCvKind(nextKind === 'upload' ? 'upload' : 'maker');
+                setSelectedCvId(nextId);
+                setSkipCvConfirmed(false);
               }}
               disabled={skipCvConfirmed}
               className="w-full rounded-xl border border-olive-200 bg-white px-4 py-3 text-sm text-olive-900 disabled:bg-olive-100 disabled:text-olive-500"
             >
-              <option value="">Select a saved CV</option>
-              {savedCvs.map((cv) => (
-                <option key={cv.id} value={cv.id}>
-                  {cv.name}
-                </option>
-              ))}
-              {selectedCvId && !savedCvs.some((cv) => cv.id === selectedCvId) && existing?.selected_cv_name && (
-                <option value={selectedCvId}>{existing.selected_cv_name}</option>
+              <option value="">Select a CV</option>
+              {savedCvs.length > 0 && (
+                <optgroup label="Created in CV Maker">
+                  {savedCvs.map((cv) => (
+                    <option key={cv.id} value={`maker:${cv.id}`}>
+                      {cv.name}
+                    </option>
+                  ))}
+                  {cvKind === 'maker' &&
+                    selectedCvId &&
+                    !savedCvs.some((cv) => cv.id === selectedCvId) &&
+                    existing?.selected_cv_name && (
+                      <option value={`maker:${selectedCvId}`}>{existing.selected_cv_name}</option>
+                    )}
+                </optgroup>
+              )}
+              {(uploadedPdfs.length > 0 || (cvKind === 'upload' && selectedCvId)) && (
+                <optgroup label="Uploaded PDF">
+                  {uploadedPdfs.map((cv) => (
+                    <option key={cv.id} value={`upload:${cv.id}`}>
+                      {cv.name}
+                    </option>
+                  ))}
+                  {cvKind === 'upload' &&
+                    selectedCvId &&
+                    !uploadedPdfs.some((cv) => cv.id === selectedCvId) &&
+                    existing?.uploaded_cv_name && (
+                      <option value={`upload:${selectedCvId}`}>{existing.uploaded_cv_name}</option>
+                    )}
+                </optgroup>
               )}
             </select>
+          )}
+          {hasAnyCv && uploadedPdfs.length === 0 && (
+            <p className="mt-2 text-xs text-olive-700">
+              To attach a PDF,{' '}
+              <Link href="/seeker/tools/cv-maker" className="font-semibold underline">
+                upload it in CV Maker
+              </Link>{' '}
+              first.
+            </p>
           )}
           <label className="mt-4 flex items-start gap-2 text-sm text-olive-800">
             <input
@@ -353,8 +423,8 @@ export default function SeekerApplicationForm({
                   You didn&apos;t include a CV
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-olive-700">
-                  A CV is part of this application, and you haven&apos;t added one. Go back to select a saved CV, or
-                  confirm that you want to continue without it.
+                  A CV is part of this application, and you haven&apos;t added one. Go back to select a CV Maker CV or an
+                  uploaded PDF, or confirm that you want to continue without it.
                 </p>
               </div>
             </div>
